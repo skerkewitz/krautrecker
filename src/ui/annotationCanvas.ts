@@ -1,9 +1,10 @@
 import { parseChord } from '../model/harmony';
-import type { ChordMarker, Pattern } from '../model/types';
+import type { ChordMarker } from '../model/types';
+import type { SceneGrid } from './sceneEdit';
 import { theme } from './theme';
 
 /**
- * Canvas drawing of chord markers and comment marks in the pattern grid. The left gutter holds the
+ * Canvas drawing of chord markers and comment marks in the tracker grid. The left gutter holds the
  * line numbers and, right of them, the chord lane.
  */
 
@@ -17,14 +18,14 @@ export function laneText(symbol: string): string {
 }
 
 export interface AnnotationView {
-  pat: Pattern;
+  grid: SceneGrid;
   first: number;
   rows: number;
   cw: number;
   /** Track start and end (separator) in chars. */
   trackX: number[];
   trackEnd: number[];
-  /** Marker carried into this pattern from earlier patterns in song order. */
+  /** Marker carried into this scene from earlier scenes in song order. */
   carried: ChordMarker | null;
 }
 
@@ -34,11 +35,12 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, v: AnnotationView
 }
 
 function drawChordLane(ctx: CanvasRenderingContext2D, v: AnnotationView): void {
-  const { pat, first, rows, cw } = v;
+  const { first, rows, cw } = v;
+  const pat = v.grid.scene;
   const LH = theme.lineHeight;
   const x0 = LINE_NUMBER_CHARS * cw;
   const markers = pat.chords.filter((m) => m.line < pat.lines);
-  // Each marker holds until the next one; a marker carried in from earlier patterns holds from line 0.
+  // Each marker holds until the next one; a marker carried in from earlier scenes holds from line 0.
   const spans: { from: number; to: number; marker: ChordMarker; carried: boolean }[] = [];
   if (v.carried && markers[0]?.line !== 0) spans.push({ from: 0, to: (markers[0]?.line ?? pat.lines) - 1, marker: v.carried, carried: true });
   markers.forEach((m, i) => spans.push({ from: m.line, to: (markers[i + 1]?.line ?? pat.lines) - 1, marker: m, carried: false }));
@@ -70,16 +72,17 @@ function drawChordLane(ctx: CanvasRenderingContext2D, v: AnnotationView): void {
 }
 
 function drawCommentMarks(ctx: CanvasRenderingContext2D, v: AnnotationView): void {
-  const { pat, first, rows, cw } = v;
+  const { grid, first, rows, cw } = v;
   const LH = theme.lineHeight;
   ctx.fillStyle = theme.comment;
-  for (const c of pat.comments) {
+  for (const c of grid.scene.comments) {
     if (c.line < first || c.line >= first + rows) continue;
-    if (c.track !== null && !pat.tracks[c.track]) continue;
+    const track = c.trackId === null ? null : grid.tracks.findIndex((t) => t.track.id === c.trackId);
+    if (track === -1) continue;
     const y = (c.line - first) * LH;
     // A corner triangle, as spreadsheets mark commented cells: at the right edge of the track,
     // or of the line number for a comment on the whole line.
-    const right = c.track === null ? LINE_NUMBER_CHARS * cw - 3 : v.trackEnd[c.track] * cw - cw / 2 - 1;
+    const right = track === null ? LINE_NUMBER_CHARS * cw - 3 : v.trackEnd[track] * cw - cw / 2 - 1;
     ctx.beginPath();
     ctx.moveTo(right - 6, y + 1);
     ctx.lineTo(right, y + 1);

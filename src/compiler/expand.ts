@@ -1,7 +1,8 @@
 import type { BuiltSample } from '../brr/sampleBuild';
-import type { Cell, Device, Effect, Pattern, Project, Sample, Zone } from '../model/types';
+import type { Cell, Clip, Device, DeviceId, Effect, Project, Sample, Scene, Track, Zone } from '../model/types';
 import { NOTE_CUT, NOTE_OFF } from '../model/types';
 import { noteName } from '../model/notes';
+import { clipLine, mixStart, slotFor, songIndex, type TrackMixStart } from '../model/song';
 import { hashString, mulberry32 } from '../util/prng';
 import { initChipNote, noiseEffectClock, switchNoise, withSurround, zoneNoiseClock } from './chip';
 import * as envelope from './envelope';
@@ -14,8 +15,9 @@ import { TrackMix } from './trackFx';
 /**
  * Stages 1 and 2 of the compiler.
  *
- * Stage 1 parses a pattern into time-ordered column entries. It depends only on the pattern and
- * ticks-per-line, so it is cached per pattern object: editing one pattern re-parses only that one.
+ * Stage 1 parses a clip into time-ordered column entries. It depends only on the clip and
+ * ticks-per-line, so it is cached per clip object: editing one clip re-parses only that one. A
+ * scene then tiles its clips' entries over its own length.
  *
  * Stage 2 runs each track through its device's rules (mono, legato, poly, arp, drum) and the
  * per-line effects, tick by tick, and produces "logical notes": everything that wants a hardware
@@ -25,8 +27,9 @@ import { TrackMix } from './trackFx';
 // ---------------------------------------------------------------- stage 1
 
 export interface Entry {
-  /** Tick offset within the pattern. */
+  /** Tick offset within the scene (within the clip while cached). */
   offset: number;
+  /** Scene line (clip line while cached). */
   line: number;
   column: number;
   /** 'fx' entries fire at line start; 'cell' entries at line start + note delay. */
@@ -34,32 +37,45 @@ export interface Entry {
   cell: Cell;
 }
 
-const parseCache = new WeakMap<Pattern, { tpl: number; tracks: Entry[][] }>();
+const parseCache = new WeakMap<Clip, { tpl: number; entries: Entry[] }>();
 
-export function parsePattern(pattern: Pattern, tpl: number): Entry[][] {
-  const cached = parseCache.get(pattern);
-  if (cached && cached.tpl === tpl) return cached.tracks;
-  const tracks = pattern.tracks.map((track) => {
-    const entries: Entry[] = [];
-    for (let line = 0; line < pattern.lines; line++) {
-      const row = track.cells[line];
-      if (!row) continue;
-      for (let column = 0; column < track.noteColumns; column++) {
-        const cell = row[column];
-        if (!cell) continue;
-        if (cell.fx?.some((e) => e)) entries.push({ offset: line * tpl, line, column, kind: 'fx', cell });
-        if (cell.note !== undefined || cell.volume !== undefined || cell.pan !== undefined) {
-          const delay = Math.max(0, Math.min(tpl - 1, cell.delay ?? 0));
-          entries.push({ offset: line * tpl + delay, line, column, kind: 'cell', cell });
-        }
+export function parseClip(clip: Clip, tpl: number): Entry[] {
+  const cached = parseCache.get(clip);
+  if (cached && cached.tpl === tpl) return cached.entries;
+  const entries: Entry[] = [];
+  for (let line = 0; line < clip.lines; line++) {
+    const row = clip.cells[line];
+    if (!row) continue;
+    for (let column = 0; column < clip.noteColumns; column++) {
+      const cell = row[column];
+      if (!cell) continue;
+      if (cell.fx?.some((e) => e)) entries.push({ offset: line * tpl, line, column, kind: 'fx', cell });
+      if (cell.note !== undefined || cell.volume !== undefined || cell.pan !== undefined) {
+        const delay = Math.max(0, Math.min(tpl - 1, cell.delay ?? 0));
+        entries.push({ offset: line * tpl + delay, line, column, kind: 'cell', cell });
       }
     }
-    // Stable order: by tick, fx before cells, then column.
-    entries.sort((a, b) => a.offset - b.offset || (a.kind === b.kind ? 0 : a.kind === 'fx' ? -1 : 1) || a.column - b.column);
-    return entries;
-  });
-  parseCache.set(pattern, { tpl, tracks });
-  return tracks;
+  }
+  // Stable order: by tick, fx before cells, then column.
+  entries.sort((a, b) => a.offset - b.offset || (a.kind === b.kind ? 0 : a.kind === 'fx' ? -1 : 1) || a.column - b.column);
+  parseCache.set(clip, { tpl, entries });
+  return entries;
+}
+
+/** A clip's entries as a scene of `lines` lines plays them: repeated while the clip is shorter, cut where it is longer. */
+export function sceneEntries(clip: Clip | null, lines: number, tpl: number): Entry[] {
+  if (!clip || clip.lines <= 0) return [];
+  const entries = parseClip(clip, tpl);
+  if (clip.lines === lines) return entries;
+  const out: Entry[] = [];
+  for (let start = 0; start < lines; start += clip.lines) {
+    for (const e of entries) {
+      const line = start + e.line;
+      if (line >= lines) break;
+      out.push({ ...e, line, offset: e.offset + start * tpl });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- stage 2
@@ -164,22 +180,70 @@ interface HeldKey {
   order: number;
 }
 
-export interface SongPattern {
+/** One track of a scene as the compiler plays it. */
+export interface SceneTrack {
+  track: Track;
+  deviceId: DeviceId | null;
+  /** The volume, pan and transpose the track starts the scene with. */
+  mix: TrackMixStart;
+  clip: Clip | null;
+  /** The clip's note columns (0 without a clip). */
+  noteColumns: number;
+  /** The cells as the scene plays them, `cells[sceneLine][column]`: the clip looped or cut to the scene length. */
+  cells: (Cell | null)[][];
+}
+
+/** A scene at its place in the song. `tracks` has one entry per song track, by track index. */
+export interface SongScene {
   orderIndex: number;
-  pattern: Pattern;
+  scene: Scene;
+  tracks: SceneTrack[];
   startTick: number;
 }
 
+/** The song tracks as one scene plays them. */
+export function sceneTracks(project: Project, scene: Scene): SceneTrack[] {
+  const clips = songIndex(project).clips;
+  return project.tracks.map((track) => {
+    const slot = slotFor(scene, track.id);
+    const clip = (slot?.clipId && clips.get(slot.clipId)) || null;
+    const cells: (Cell | null)[][] = [];
+    if (clip && clip.lines > 0) for (let l = 0; l < scene.lines; l++) cells.push(clip.cells[clipLine(clip, l)] ?? []);
+    return { track, deviceId: track.deviceId, mix: mixStart(track, slot), clip, noteColumns: clip?.noteColumns ?? 0, cells };
+  });
+}
+
+/** The scenes of an order list (the project's by default) at their song positions. Missing scenes are skipped. */
+export function songScenes(project: Project, tpl: number, order: readonly string[] = project.order): SongScene[] {
+  const scenes = songIndex(project).scenes;
+  const song: SongScene[] = [];
+  let tick = 0;
+  order.forEach((id, orderIndex) => {
+    const scene = scenes.get(id);
+    if (!scene) return;
+    song.push({ orderIndex, scene, tracks: sceneTracks(project, scene), startTick: tick });
+    tick += scene.lines * tpl;
+  });
+  return song;
+}
+
+/** The source reference of a cell at a scene line: the scene position plus the clip line that holds it. */
+export function sourceRef(ss: SongScene, track: number, line: number, column: number): SourceRef {
+  const clip = ss.tracks[track]?.clip ?? null;
+  return { orderIndex: ss.orderIndex, sceneId: ss.scene.id, track, line, column, clipId: clip?.id ?? null, clipLine: clip ? clipLine(clip, line) : line };
+}
+
 /** Runs stage 2 for one track index over the whole song. */
-export function expandTrack(ctx: ExpandContext, trackIndex: number, song: SongPattern[]): void {
+export function expandTrack(ctx: ExpandContext, trackIndex: number, song: SongScene[]): void {
   const proc = new TrackProcessor(ctx, trackIndex);
-  for (const sp of song) {
-    const entries = parsePattern(sp.pattern, ctx.tpl)[trackIndex] ?? [];
-    proc.enterPattern(sp);
-    const ticks = sp.pattern.lines * ctx.tpl;
+  for (const ss of song) {
+    const st = ss.tracks[trackIndex];
+    const entries = sceneEntries(st?.clip ?? null, ss.scene.lines, ctx.tpl);
+    proc.enterScene(ss);
+    const ticks = ss.scene.lines * ctx.tpl;
     let e = 0;
     for (let off = 0; off < ticks; off++) {
-      const tick = sp.startTick + off;
+      const tick = ss.startTick + off;
       if (off % ctx.tpl === 0) proc.lineStart();
       while (e < entries.length && entries[e].offset === off) {
         proc.entry(entries[e], tick);
@@ -188,13 +252,13 @@ export function expandTrack(ctx: ExpandContext, trackIndex: number, song: SongPa
       proc.tick(tick, off % ctx.tpl);
     }
   }
-  proc.finish(song.length ? song[song.length - 1].startTick + song[song.length - 1].pattern.lines * ctx.tpl : 0);
+  proc.finish(song.length ? song[song.length - 1].startTick + song[song.length - 1].scene.lines * ctx.tpl : 0);
 }
 
 export class TrackProcessor {
   private device: Device | null = null;
   private deviceId: string | null | undefined = undefined;
-  private sp: SongPattern | null = null;
+  private ss: SongScene | null = null;
   /** All notes this track is currently sounding (not yet released or replaced). */
   private actives: Active[] = [];
   /** Per column: the note it last started (poly/drum). */
@@ -206,7 +270,7 @@ export class TrackProcessor {
   private fxTargets: Map<Active, Effect[]> = new Map();
   /** Effect memory (00 repeats the last value), resolved before any effect is applied. */
   private readonly memory = new FxMemory();
-  /** Track volume, pan and transpose: static per pattern, changed by track effects. */
+  /** Track volume, pan and transpose: set at each scene start, changed by track effects. */
   private readonly mix = new TrackMix();
   // Arp state.
   private held: (HeldKey | null)[] = [];
@@ -225,27 +289,27 @@ export class TrackProcessor {
     this.rng = mulberry32((ctx.project.seed ^ hashString(`track:${track}`)) >>> 0);
   }
 
-  enterPattern(sp: SongPattern): void {
-    this.sp = sp;
-    const t = sp.pattern.tracks[this.track];
-    if (this.mix.enterPattern(t)) this.touchAll();
+  enterScene(ss: SongScene): void {
+    this.ss = ss;
+    const t = ss.tracks[this.track];
+    if (this.mix.enterScene(t?.mix)) this.touchAll();
     const id = t ? t.deviceId : undefined;
     if (id !== this.deviceId) {
       // A different device (or no track) takes over this channel: end what was playing.
-      this.releaseAll(sp.startTick, null);
+      this.releaseAll(ss.startTick, null);
       this.deviceId = id;
       this.device = id ? (this.ctx.devices.get(id) ?? null) : null;
       this.held = [];
       this.colActive = [];
       this.arpRunning = false;
       if (t && t.deviceId && !this.device) {
-        diagnoseOnce(this.ctx, `nodev:${sp.pattern.id}:${this.track}`, {
+        diagnoseOnce(this.ctx, `nodev:${t.track.id}`, {
           kind: 'noDevice',
           severity: 'warning',
           category: 'hardware',
-          message: `Track ${this.track + 1} in pattern "${sp.pattern.name}" uses a device that no longer exists.`,
+          message: `Track "${t.track.name}" uses a device that no longer exists.`,
           source: this.src(0, 0),
-          tick: sp.startTick,
+          tick: ss.startTick,
         });
       }
     }
@@ -261,8 +325,7 @@ export class TrackProcessor {
   }
 
   private src(line: number, column: number): SourceRef {
-    const sp = this.sp!;
-    return { orderIndex: sp.orderIndex, patternId: sp.pattern.id, track: this.track, line, column };
+    return sourceRef(this.ss!, this.track, line, column);
   }
 
   entry(en: Entry, tick: number): void {
@@ -274,12 +337,13 @@ export class TrackProcessor {
     const cell = this.mix.transposeCell(en.cell);
     const device = this.device;
     if (!device) {
-      if (typeof cell.note === 'number' && this.sp!.pattern.tracks[this.track]?.deviceId == null) {
-        diagnoseOnce(this.ctx, `nodevnote:${this.sp!.pattern.id}:${this.track}`, {
+      const st = this.ss!.tracks[this.track];
+      if (typeof cell.note === 'number' && st && st.deviceId == null) {
+        diagnoseOnce(this.ctx, `nodevnote:${st.track.id}`, {
           kind: 'noDevice',
           severity: 'warning',
           category: 'hardware',
-          message: `Track ${this.track + 1} in pattern "${this.sp!.pattern.name}" has notes but no device.`,
+          message: `Track "${st.track.name}" has notes but no device.`,
           source,
           tick,
         });

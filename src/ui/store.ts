@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { compileSong } from '../compiler/compile';
 import type { IR } from '../compiler/ir';
-import type { Cell, Pattern, Project } from '../model/types';
+import type { Project, Scene } from '../model/types';
 import { loadLayout, type Layout } from './layout';
+import { sceneGrid, type SceneGrid } from './sceneEdit';
 
 /**
  * App state: the project (with undo/redo), UI state and the compiled IR. The IR is derived:
@@ -47,8 +48,8 @@ export interface Selection {
 }
 
 export interface UiState {
-  currentPatternId: string;
-  /** Selected entry in the order list (-1 when editing a pattern that is not in the song). */
+  currentSceneId: string;
+  /** Selected entry in the order list (-1 when editing a scene that is not in the song). */
   orderIndex: number;
   cursor: Cursor;
   selection: Selection | null;
@@ -60,7 +61,7 @@ export interface UiState {
   loop: boolean;
   follow: boolean;
   playing: boolean;
-  playMode: 'song' | 'pattern';
+  playMode: 'song' | 'scene';
   playTick: number;
   levels: number[];
   midiStatus: string;
@@ -85,7 +86,7 @@ class Store {
   private listeners = new Set<Listener>();
   private lastCoalesce: { key: string; time: number } | null = null;
   private irCache: { project: Project; ir: IR } | null = null;
-  private patternIrCache: { project: Project; patternId: string; ir: IR } | null = null;
+  private sceneIrCache: { project: Project; sceneId: string; ir: IR } | null = null;
 
   constructor(project: Project) {
     this.state = { project, ui: initialUi(project), past: [], future: [] };
@@ -109,14 +110,14 @@ class Store {
     return this.irCache.ir;
   }
 
-  /** IR of a single pattern, for "play pattern". */
-  patternIR(patternId: string): IR {
+  /** IR of a single scene, for "play scene". */
+  sceneIR(sceneId: string): IR {
     const p = this.state.project;
-    const c = this.patternIrCache;
-    if (!c || c.project !== p || c.patternId !== patternId) {
-      this.patternIrCache = { project: p, patternId, ir: compileSong(p, { order: [patternId] }) };
+    const c = this.sceneIrCache;
+    if (!c || c.project !== p || c.sceneId !== sceneId) {
+      this.sceneIrCache = { project: p, sceneId, ir: compileSong(p, { order: [sceneId] }) };
     }
-    return this.patternIrCache!.ir;
+    return this.sceneIrCache!.ir;
   }
 
   /**
@@ -170,8 +171,8 @@ class Store {
     // so it never overrides a device the user picked.
     if (p.cursor && p.selectedDeviceId === undefined) {
       const old = this.state.ui;
-      if (p.cursor.track !== old.cursor.track || ui.currentPatternId !== old.currentPatternId) {
-        const deviceId = this.state.project.patterns.find((x) => x.id === ui.currentPatternId)?.tracks[ui.cursor.track]?.deviceId;
+      if (p.cursor.track !== old.cursor.track || ui.currentSceneId !== old.currentSceneId) {
+        const deviceId = this.state.project.tracks[ui.cursor.track]?.deviceId;
         if (deviceId) ui.selectedDeviceId = deviceId;
       }
     }
@@ -188,13 +189,13 @@ export function setLayout(patch: Partial<Layout> | ((l: Layout) => Partial<Layou
 /** The device live notes (MIDI, keyboard in play mode) play: the selected one, else the cursor track's. */
 export function liveDeviceId(s: AppState): string | null {
   if (s.ui.selectedDeviceId && s.project.devices.some((d) => d.id === s.ui.selectedDeviceId)) return s.ui.selectedDeviceId;
-  return currentPattern(s)?.tracks[s.ui.cursor.track]?.deviceId ?? null;
+  return s.project.tracks[s.ui.cursor.track]?.deviceId ?? null;
 }
 
 function initialUi(project: Project): UiState {
-  const first = project.order[0] ?? project.patterns[0]?.id ?? '';
+  const first = project.order[0] ?? project.scenes[0]?.id ?? '';
   return {
-    currentPatternId: first,
+    currentSceneId: first,
     orderIndex: project.order.length > 0 ? 0 : -1,
     cursor: { track: 0, column: 0, field: 0, line: 0 },
     selection: null,
@@ -215,25 +216,26 @@ function initialUi(project: Project): UiState {
   };
 }
 
-/** Keeps UI references valid after the project changed (deleted pattern, fewer tracks...). */
+/** Keeps UI references valid after the project changed (deleted scene, fewer tracks...). */
 function fixUi(ui: UiState, p: Project): UiState {
-  let { currentPatternId, orderIndex, cursor, selectedDeviceId, selectedSampleId } = ui;
-  if (!p.patterns.some((x) => x.id === currentPatternId)) currentPatternId = p.patterns[0]?.id ?? '';
+  let { currentSceneId, orderIndex, cursor, selectedDeviceId, selectedSampleId } = ui;
+  if (!p.scenes.some((x) => x.id === currentSceneId)) currentSceneId = p.scenes[0]?.id ?? '';
   if (orderIndex >= p.order.length) orderIndex = p.order.length - 1;
-  if (orderIndex >= 0 && p.order[orderIndex] !== currentPatternId) {
-    const i = p.order.indexOf(currentPatternId);
+  if (orderIndex >= 0 && p.order[orderIndex] !== currentSceneId) {
+    const i = p.order.indexOf(currentSceneId);
     orderIndex = i;
   }
-  const pattern = p.patterns.find((x) => x.id === currentPatternId);
-  if (pattern) {
-    const track = Math.min(cursor.track, Math.max(0, pattern.tracks.length - 1));
-    const column = Math.min(cursor.column, Math.max(0, (pattern.tracks[track]?.noteColumns ?? 1) - 1));
-    const line = Math.min(cursor.line, pattern.lines - 1);
+  const scene = p.scenes.find((x) => x.id === currentSceneId);
+  if (scene) {
+    const grid = sceneGrid(p, scene);
+    const track = Math.min(cursor.track, Math.max(0, grid.tracks.length - 1));
+    const column = Math.min(cursor.column, Math.max(0, (grid.tracks[track]?.noteColumns ?? 1) - 1));
+    const line = Math.min(cursor.line, scene.lines - 1);
     if (track !== cursor.track || column !== cursor.column || line !== cursor.line) cursor = { ...cursor, track, column, line };
   }
   if (selectedDeviceId && !p.devices.some((d) => d.id === selectedDeviceId)) selectedDeviceId = p.devices[0]?.id ?? null;
   if (selectedSampleId && !p.samples.some((s) => s.id === selectedSampleId)) selectedSampleId = p.samples[0]?.id ?? null;
-  return { ...ui, currentPatternId, orderIndex, cursor, selectedDeviceId, selectedSampleId };
+  return { ...ui, currentSceneId, orderIndex, cursor, selectedDeviceId, selectedSampleId };
 }
 
 export let store: Store;
@@ -248,34 +250,14 @@ export function useStore<T>(selector: (s: AppState) => T): T {
   return useSyncExternalStore(store.subscribe, () => selector(store.getState()));
 }
 
-// ------------------------------------------------------------ immutable update helpers
+// ------------------------------------------------------------ the current scene
 
-export function updatePattern(p: Project, patternId: string, fn: (pat: Pattern) => Pattern): Project {
-  return { ...p, patterns: p.patterns.map((x) => (x.id === patternId ? fn(x) : x)) };
+export function currentScene(s: AppState): Scene | undefined {
+  return s.project.scenes.find((x) => x.id === s.ui.currentSceneId);
 }
 
-/** Returns a copy of the pattern whose cell rows can be mutated safely. */
-export function clonePatternCells(pat: Pattern): Pattern {
-  return { ...pat, tracks: pat.tracks.map((t) => ({ ...t, cells: t.cells.map((row) => row.slice()) })) };
-}
-
-export function setCell(p: Project, patternId: string, track: number, line: number, column: number, fn: (c: Cell | null) => Cell | null): Project {
-  return updatePattern(p, patternId, (pat) => {
-    const t = pat.tracks[track];
-    if (!t || line >= pat.lines || column >= t.noteColumns) return pat;
-    const old = t.cells[line]?.[column] ?? null;
-    let next = fn(old ? { ...old } : null);
-    if (next && Object.values(next).every((v) => v === undefined)) next = null;
-    const cells = t.cells.slice();
-    const row = (cells[line] ?? []).slice();
-    row[column] = next;
-    cells[line] = row;
-    const tracks = pat.tracks.slice();
-    tracks[track] = { ...t, cells };
-    return { ...pat, tracks };
-  });
-}
-
-export function currentPattern(s: AppState): Pattern | undefined {
-  return s.project.patterns.find((p) => p.id === s.ui.currentPatternId);
+/** The current scene as the tracker shows it (cached per project and scene). */
+export function currentGrid(s: AppState): SceneGrid | undefined {
+  const scene = currentScene(s);
+  return scene ? sceneGrid(s.project, scene) : undefined;
 }

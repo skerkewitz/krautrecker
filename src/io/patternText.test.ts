@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoProject } from '../model/demoSong';
 import { NOTE_CUT, NOTE_OFF, type Cell } from '../model/types';
-import { blockToText, cellToText, patternBlock, patternToText, patternWithBlock, PatternTextError, textToBlock, tryTextToBlock, type CellBlock } from './patternText';
+import { blockToText, cellToText, PatternTextError, projectWithSceneBlock, sceneBlock, sceneToText, textToBlock, tryTextToBlock, type CellBlock } from './patternText';
 
 /** Every kind of field: notes at both ends of the range, OFF/CUT, all value fields at their limits, one and two effects. */
 const CELLS: (Cell | null)[] = [
@@ -51,13 +51,12 @@ describe('pattern text round trip', () => {
     expect(blockToText(back, { title: 'test', trackNames: ['Pad', 'Lead'] })).toBe(text);
   });
 
-  it('round-trips every pattern of the demo song', () => {
+  it('round-trips every scene of the demo song, leaving the project as it was', () => {
     const project = demoProject();
-    for (const pattern of project.patterns) {
-      const text = patternToText(pattern, pattern.tracks.map((_, i) => `Track ${i + 1}`));
-      const back = textToBlock(text);
-      expect(back).toEqual(patternBlock(pattern));
-      expect(patternWithBlock(pattern, back)).toEqual(pattern);
+    for (const scene of project.scenes) {
+      const back = textToBlock(sceneToText(project, scene));
+      expect(back).toEqual(sceneBlock(project, scene));
+      expect(projectWithSceneBlock(project, scene.id, back)).toEqual(project);
     }
   });
 
@@ -129,19 +128,42 @@ describe('pattern text errors', () => {
   });
 });
 
-describe('importing a whole pattern', () => {
-  it('replaces the cells and follows the text in lines and note columns, keeping devices and mix', () => {
-    const pattern = demoProject().patterns[2];
-    const text = blockToText({ cells: [pattern.tracks.map((_, t) => (t === 4 ? { note: 64 } : null)).flatMap((c, t) => (t === 4 ? [c, { note: 67 }] : [c]))], tracks: pattern.tracks.map((_, t) => (t === 4 ? 2 : 1)) });
-    const next = patternWithBlock(pattern, textToBlock(text));
-    expect(next.lines).toBe(1);
-    expect(next.tracks[4].noteColumns).toBe(2);
-    expect(next.tracks[4].cells).toEqual([[{ note: 64 }, { note: 67 }]]);
-    expect(next.tracks.map((t) => [t.deviceId, t.volume, t.pan, t.transpose])).toEqual(pattern.tracks.map((t) => [t.deviceId, t.volume, t.pan, t.transpose]));
+describe('importing a whole scene', () => {
+  it('gives a changed track a new clip and leaves linked clips in other scenes alone', () => {
+    const project = demoProject();
+    const scene = project.scenes.find((x) => x.id === 'scn_valley')!;
+    const block = sceneBlock(project, scene);
+    block.cells[1][0] = { note: 36, volume: 0x40 };
+    const next = projectWithSceneBlock(project, scene.id, block);
+    const valley = next.scenes.find((x) => x.id === 'scn_valley')!;
+    const drums = valley.slots.find((x) => x.trackId === 'trk_drums')!;
+    expect(drums.clipId).not.toBe('clp_drums_motorik');
+    const clip = next.clips.find((c) => c.id === drums.clipId)!;
+    expect(clip.lines).toBe(64);
+    expect(clip.cells[1][0]).toEqual({ note: 36, volume: 0x40 });
+    // The linked one-bar clip is unchanged, and the other scenes still play it.
+    expect(next.clips.find((c) => c.id === 'clp_drums_motorik')).toEqual(project.clips.find((c) => c.id === 'clp_drums_motorik'));
+    expect(next.scenes.find((x) => x.id === 'scn_autobahn')!.slots.find((x) => x.trackId === 'trk_drums')!.clipId).toBe('clp_drums_motorik');
+    // Unchanged tracks keep their clips and the slot mix stays.
+    expect(valley.slots.find((x) => x.trackId === 'trk_hats')!.clipId).toBe('clp_hats_eighths');
+    expect(valley.slots.find((x) => x.trackId === 'trk_bass')).toEqual({ trackId: 'trk_bass', clipId: 'clp_bass_motor', transpose: 5 });
+  });
+
+  it('follows the text in lines and note columns; an emptied track plays no clip', () => {
+    const project = demoProject();
+    const columns = project.tracks.map((_, t) => (t === 4 ? 2 : 1));
+    const cells = [columns.flatMap((_, t) => (t === 4 ? [{ note: 64 }, { note: 67 }] : [null]))];
+    const next = projectWithSceneBlock(project, 'scn_valley', textToBlock(blockToText({ cells, tracks: columns })));
+    const valley = next.scenes.find((x) => x.id === 'scn_valley')!;
+    expect(valley.lines).toBe(1);
+    const pad = next.clips.find((c) => c.id === valley.slots.find((x) => x.trackId === 'trk_pad')!.clipId)!;
+    expect(pad.noteColumns).toBe(2);
+    expect(pad.cells).toEqual([[{ note: 64 }, { note: 67 }]]);
+    expect(valley.slots.find((x) => x.trackId === 'trk_pad')!.transpose).toBe(5);
+    expect(valley.slots.find((x) => x.trackId === 'trk_drums')!.clipId).toBeNull();
   });
 
   it('refuses a text with a different number of tracks', () => {
-    const pattern = demoProject().patterns[0];
-    expect(() => patternWithBlock(pattern, { cells: [[null]], tracks: [1] })).toThrow(/1 tracks, but pattern "Dämmerung" has 10/);
+    expect(() => projectWithSceneBlock(demoProject(), 'scn_dawn', { cells: [[null]], tracks: [1] })).toThrow(/1 tracks, but the song has 10/);
   });
 });

@@ -8,7 +8,7 @@ export function noteName(note: Note): string {
   return NAMES[((note % 12) + 12) % 12] + (octave < 0 ? '-' : String(octave));
 }
 
-/** Effect letters shown in the pattern editor's fx column. */
+/** Effect letters shown in the tracker's fx column. */
 export const FX_LETTERS: Record<EffectType, string> = {
   slideUp: 'U',
   slideDown: 'D',

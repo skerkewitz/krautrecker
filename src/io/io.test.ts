@@ -1,10 +1,54 @@
 import { describe, expect, it } from 'vitest';
 import { compileSong } from '../compiler/compile';
-import { SCHEMA_VERSION } from '../model/defaults';
+import type { IR } from '../compiler/ir';
+import { emptyCells, SCHEMA_VERSION } from '../model/defaults';
 import { grooveProject } from '../model/demo';
+import { demoProject } from '../model/demoSong';
+import { clipLine } from '../model/song';
+import type { Clip, Project, Scene, Slot, Track } from '../model/types';
 import { base64ToInt16, int16ToBase64 } from '../util/base64';
 import { parseProject, serializeProject } from './projectFile';
 import { parseWav } from './wav';
+
+/**
+ * What a schema-3 file of this project looked like: one pattern per scene, one pattern track per
+ * song track, holding the clip as the scene plays it (looped or cut) and the slot's mix as header.
+ */
+function asSchema3(project: Project): Record<string, any> {
+  const raw = JSON.parse(serializeProject(project));
+  const tracks: Track[] = raw.tracks;
+  const clips = new Map<string, Clip>(raw.clips.map((c: Clip) => [c.id, c]));
+  raw.schemaVersion = 3;
+  raw.patterns = raw.scenes.map((s: Scene) => ({
+    id: s.id,
+    name: s.name,
+    lines: s.lines,
+    key: s.key,
+    chords: s.chords,
+    comments: s.comments.map(({ trackId, ...c }) => ({ ...c, track: trackId === null ? null : tracks.findIndex((t) => t.id === trackId) })),
+    tracks: tracks.map((t) => {
+      const slot: Slot | undefined = s.slots.find((x) => x.trackId === t.id);
+      const clip = slot?.clipId ? clips.get(slot.clipId) : undefined;
+      return {
+        deviceId: t.deviceId,
+        noteColumns: clip?.noteColumns ?? 1,
+        volume: slot?.volume ?? t.volume,
+        pan: slot?.pan ?? t.pan,
+        transpose: slot?.transpose ?? 0,
+        cells: clip ? Array.from({ length: s.lines }, (_, l) => structuredClone(clip.cells[clipLine(clip, l)])) : emptyCells(s.lines, 1),
+      };
+    }),
+  }));
+  delete raw.tracks;
+  delete raw.clips;
+  delete raw.scenes;
+  return raw;
+}
+
+/** The IR without source references (their clip fields name clips, which a migration renames). */
+function events(ir: IR): string {
+  return JSON.stringify({ ...ir, diagnostics: ir.diagnostics.map((d) => d.message) }, (k, v) => (k === 'source' ? undefined : v));
+}
 
 describe('project file', () => {
   it('save and reload gives an identical project and identical IR', () => {
@@ -28,7 +72,7 @@ describe('project file', () => {
   it('migrates a schema 1 project: effect lists, main volume L/R, neutral new fields, same IR', () => {
     // Build what a version-1 file looked like from the current demo.
     const v2 = grooveProject();
-    const v1 = JSON.parse(serializeProject(v2));
+    const v1 = asSchema3(v2);
     v1.schemaVersion = 1;
     v1.hardware.mainVolume = v1.hardware.mainVolumeL;
     delete v1.hardware.mainVolumeL;
@@ -40,6 +84,9 @@ describe('project file', () => {
       if (d.vibrato) delete d.vibrato.fadeIn;
     }
     for (const pat of v1.patterns) {
+      delete pat.key;
+      delete pat.chords;
+      delete pat.comments;
       for (const t of pat.tracks) {
         delete t.volume;
         delete t.pan;
@@ -50,6 +97,30 @@ describe('project file', () => {
     const migrated = parseProject(JSON.stringify(v1));
     expect(migrated).toEqual(v2);
     expect(JSON.stringify(compileSong(migrated))).toBe(JSON.stringify(compileSong(v2)));
+  });
+
+  it('migrates a schema 3 project to tracks, clips and scenes that play the same', () => {
+    const demo = demoProject();
+    const migrated = parseProject(JSON.stringify(asSchema3(demo)));
+    // Every pattern becomes a scene of the same ID, and every non-empty pattern track its own clip.
+    expect(migrated.scenes.map((s) => s.id)).toEqual(demo.scenes.map((s) => s.id));
+    expect(migrated.order).toEqual(demo.order);
+    expect(migrated.tracks.map((t) => [t.name, t.deviceId])).toEqual(demo.tracks.map((t, i) => [t.deviceId ? t.name : `Track ${i + 1}`, t.deviceId]));
+    expect(migrated.clips.length).toBe(demo.scenes.reduce((n, s) => n + s.slots.filter((x) => x.clipId).length, 0));
+    // The most common header becomes the track's mix; the rest stays as slot overrides.
+    expect(migrated.tracks[1].volume).toBe(100);
+    const lane = migrated.scenes.find((s) => s.id === 'scn_lane')!;
+    expect(lane.slots.find((x) => x.trackId === migrated.tracks[3].id)).toMatchObject({ volume: 88 });
+    const valley = migrated.scenes.find((s) => s.id === 'scn_valley')!;
+    expect(valley.slots.find((x) => x.trackId === migrated.tracks[2].id)).toMatchObject({ transpose: 5 });
+    expect(events(compileSong(migrated))).toBe(events(compileSong(demo)));
+  });
+
+  it('keeps line comments on their track', () => {
+    const p = grooveProject();
+    p.scenes[0].comments = [{ id: 'c', line: 3, trackId: 'trk_2', text: 'bass' }];
+    const migrated = parseProject(JSON.stringify(asSchema3(p)));
+    expect(migrated.scenes[0].comments).toEqual([{ id: 'c', line: 3, trackId: 'trk_2', text: 'bass' }]);
   });
 
   it('stores PCM losslessly as base64', () => {

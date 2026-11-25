@@ -51,7 +51,7 @@ export function DevicePanel() {
     store.update((p) => ({
       ...p,
       devices: p.devices.filter((d) => d.id !== device.id).map((d) => (d.pitchModSource === device.id ? { ...d, pitchModSource: null } : d)),
-      patterns: p.patterns.map((pat) => ({ ...pat, tracks: pat.tracks.map((t) => (t.deviceId === device.id ? { ...t, deviceId: null } : t)) })),
+      tracks: p.tracks.map((t) => (t.deviceId === device.id ? { ...t, deviceId: null } : t)),
     }));
   };
 

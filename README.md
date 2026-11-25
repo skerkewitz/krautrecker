@@ -33,28 +33,37 @@ Vitest 5 loads modules twice under a lower-case drive path and every suite fails
 
 ## Using it
 
-The window is laid out like VS Code. The pattern editor sits in the middle. The activity bar on the far
+The window is laid out like VS Code. The tracker sits in the middle. The activity bar on the far
 left opens the Devices, Samples, Song (order list) and Hardware views in the left sidebar, and its
 ☰ menu holds the file commands and the keyboard shortcuts. The bottom panel shows voice usage, the ARAM
 estimate and diagnostics, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
 show or hide the left sidebar, the panel and the IR view, and every edge can be dragged to resize.
 
-The pattern editor works like FastTracker 2 or Renoise. ☰ → Keyboard shortcuts lists all keys; the
-most important ones:
+A song has tracks, clips and scenes. A track plays one device for the whole song. A clip holds one
+track's notes and has its own length; in a longer scene it loops, so a one-bar drum clip fills a
+four-bar scene. A scene plays one clip per track, and the order list (the Song view) arranges scenes.
+A clip can play in several scenes: it is then linked (⛓ and the number of scenes in the track header),
+and editing it changes all of them; the ⛓ button gives the current scene its own copy. The track
+header's V, P and T set the volume, pan and transpose this scene starts the track with; values that
+differ from the track's own are highlighted. In the Song view, **Linked copy** duplicates a scene with
+the same clips and **Copy** with copies of them.
+
+The tracker works like FastTracker 2 or Renoise and shows one scene at a time; lines that repeat a
+shorter clip are dimmed. ☰ → Keyboard shortcuts lists all keys; the most important ones:
 
 | Key | Action |
 | --- | --- |
 | Z…M, Q…P (two piano rows) | enter a note; works by key position, so QWERTZ and AZERTY behave like QWERTY |
 | 1 / ^ (key left of 1) | note off / note cut |
 | Esc | toggle edit mode (off: keys only play the device) |
-| Space, Shift+Space, Enter | play song / play pattern / play from cursor |
+| Space, Shift+Space, Enter | play song / play scene / play from cursor |
 | Shift+arrows, Ctrl+C/X/V | select, copy, cut, paste |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 
 Each note column has six fields: note, volume (`00`–`7F`), pan (`00`–`7F`, `40` is centre), note delay
 in ticks, and two effect columns. An effect is a letter plus one hex byte and acts on the line it is
 on; for slides and other continuous effects, `00` repeats the last value, so you continue a slide by
-writing its letter with `00` on the next lines. With the cursor on an effect field, the pattern bar
+writing its letter with `00` on the next lines. With the cursor on an effect field, the scene bar
 explains that effect.
 
 | Group | Letters |
@@ -68,10 +77,10 @@ and pitch modulation, and each zone can play the chip's noise generator instead 
 view sets the loop point where playback continues after the end.
 
 You can also write down the harmony you intend and leave notes; neither changes the sound. The **Key**
-button in the pattern bar sets the song key and, for a modulation, a pattern's own key. Ctrl+K (or a
+button in the scene bar sets the song key and, for a modulation, a scene's own key. Ctrl+K (or a
 double-click in the chord lane left of the first track) sets a chord marker such as `Em` or `D/E` at the
-cursor line; it holds until the next marker, also into the following patterns, and symbols Krautrecker
-cannot read are kept but underlined in red. With the cursor on a note, the pattern bar shows its scale
+cursor line; it holds until the next marker, also into the following scenes, and symbols Krautrecker
+cannot read are kept but underlined in red. With the cursor on a note, the scene bar shows its scale
 degree and how it relates to the chord. Ctrl+M comments the cell under the cursor and Ctrl+Alt+M the
 whole line; commented cells get a blue corner mark, and the Comments tab in the bottom panel lists every
 comment and jumps to it. Clearing the text removes a marker or comment.
@@ -100,10 +109,12 @@ far each track's notes are from equal temperament in cents. It also lists voice 
 key and chords, and line comments. `--wav` writes the mix and `--stems` one file per track (stereo,
 16-bit, 32 kHz); the stems add up to the mix.
 
-`pattern` converts a pattern (by ID or name) to and from pattern text, a tracker-style text form with
-one line per pattern line, such as `00 | C-4 70 .. . P20 ... | OFF .. .. . ... ... |`; the format is
-described at the top of [src/io/patternText.ts](src/io/patternText.ts). Import replaces the pattern's
-cells and keeps its tracks and devices. The pattern editor uses the same text for the system
+`pattern` converts a scene (by ID or name) to and from pattern text, a tracker-style text form with
+one line per scene line, such as `00 | C-4 70 .. . P20 ... | OFF .. .. . ... ... |`; the format is
+described at the top of [src/io/patternText.ts](src/io/patternText.ts). Export writes the scene as it
+plays, with every clip looped to the scene length. Import replaces the scene's content: a track whose
+cells changed gets a new clip of its own, so other scenes that shared its clip stay as they were. The
+tracker uses the same text for the system
 clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ctrl+V accepts it back.
 
 ## Where to read next

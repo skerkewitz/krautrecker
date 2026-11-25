@@ -37,7 +37,7 @@ function trackName(a: Analysis, track: number, width = 0): string {
 export function where(p: Position | null, a?: Analysis): string {
   if (!p) return 'song';
   const track = a ? trackName(a, p.track) : `T${p.track + 1}`;
-  return `${p.patternName} ${hex(p.line, 2)} ${track}${p.column > 0 ? ` col ${p.column + 1}` : ''} @${time(p.seconds)}`;
+  return `${p.sceneName} ${hex(p.line, 2)} ${track}${p.column > 0 ? ` col ${p.column + 1}` : ''} @${time(p.seconds)}`;
 }
 
 const NAME_W = 18;
@@ -84,13 +84,13 @@ function tuningLine(a: Analysis, t: TrackInfo): string {
   const legato = s.legato ? ` (${s.legato} legato)` : '';
   const flag = Math.max(Math.abs(s.minCents), Math.abs(s.maxCents)) > TUNING_FLAG_CENTS ? '  <-- off' : '';
   const w = s.worst;
-  const worst = w ? `, worst ${signed(w.cents)} at ${patternName(a, w.source.patternId)} ${hex(w.source.line, 2)}` : '';
+  const worst = w ? `, worst ${signed(w.cents)} at ${sceneName(a, w.source.sceneId)} ${hex(w.source.line, 2)}` : '';
   const fine = t.deviceFineTune.length ? `; device fine tune ${t.deviceFineTune.map((d) => `${d.device} ${signed(d.cents, 0)}`).join(', ')}` : '';
   return `  ${name} ${String(s.notes).padStart(4)} notes${legato}: mean ${signed(s.meanCents)}, range ${signed(s.minCents)}..${signed(s.maxCents)}${worst}${fine}${flag}`;
 }
 
-function patternName(a: Analysis, id: string): string {
-  return a.sections.find((s) => s.patternId === id)?.patternName ?? id;
+function sceneName(a: Analysis, id: string): string {
+  return a.sections.find((s) => s.sceneId === id)?.sceneName ?? id;
 }
 
 export function formatAnalysis(a: Analysis): string {
@@ -99,7 +99,7 @@ export function formatAnalysis(a: Analysis): string {
   out.push(`${a.title || '(untitled)'}${a.author ? ` - ${a.author}` : ''}`);
   out.push(
     `Key ${a.key ?? 'not set'}. ${a.timing.bpm} BPM, ${a.timing.linesPerBeat} lines/beat, ${a.timing.ticksPerLine} ticks/line. ` +
-      `${a.sections.length} order entries, loop from ${loop ? `${loop.orderIndex} "${loop.patternName}"` : a.loopOrderIndex}.`,
+      `${a.sections.length} order entries, loop from ${loop ? `${loop.orderIndex} "${loop.sceneName}"` : a.loopOrderIndex}.`,
   );
   out.push(
     `Rendered intro + one loop pass: ${time(a.render.songSeconds)} (${a.render.songSamples} samples at ${a.render.sampleRate} Hz), plus ${a.render.tailSeconds.toFixed(1)} s tail.`,
@@ -131,7 +131,7 @@ export function formatAnalysis(a: Analysis): string {
   for (const s of a.sections) {
     out.push('');
     out.push(
-      `[${s.orderIndex}] "${s.patternName}" ${s.inLoop ? 'loop' : 'intro'}, ${time(s.startSeconds)}-${time(s.startSeconds + s.seconds)}, ${s.lines} lines` +
+      `[${s.orderIndex}] "${s.sceneName}" ${s.inLoop ? 'loop' : 'intro'}, ${time(s.startSeconds)}-${time(s.startSeconds + s.seconds)}, ${s.lines} lines` +
         `${s.key ? `, key ${s.key}` : ''}`,
     );
     if (s.chords.length) out.push(`  Chords: ${s.chords.map((c) => `${hex(c.line, 2)} ${c.symbol}`).join('  ')}`);
@@ -159,7 +159,7 @@ export function formatAnalysis(a: Analysis): string {
   for (const c of a.comments) {
     const plays = c.plays.length ? ` (plays at ${c.plays.map((p) => time(p.seconds)).join(', ')})` : ' (not in the song)';
     const track = c.track === null ? 'whole line' : `T${c.track + 1} ${c.trackLabel ?? ''}`.trim();
-    out.push(`  ${c.patternName} ${hex(c.line, 2)} ${track}${plays}: ${c.text}`);
+    out.push(`  ${c.sceneName} ${hex(c.line, 2)} ${track}${plays}: ${c.text}`);
   }
   return out.join('\n') + '\n';
 }

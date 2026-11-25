@@ -57,7 +57,7 @@ describe('feature tracks together', () => {
       compileSong(
         fixture(
           [{ device: device('p', 'poly', { volume: 127, tremolo: { depth: 40, rate: 8, delay: 0 } }), cells: [[0, 0, { note: 60 }]] }],
-          (p) => (p.patterns[0].tracks[0].volume = trackVolume),
+          (p) => (p.tracks[0].volume = trackVolume),
         ),
       );
     const full = withTrack(127).voices[0];

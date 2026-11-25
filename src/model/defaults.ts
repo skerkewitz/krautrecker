@@ -1,11 +1,12 @@
 import { newId } from '../util/base64';
-import type { Cell, Device, DeviceMode, Envelope, Pattern, Project, Track, Zone } from './types';
+import type { Cell, Clip, Device, DeviceMode, Envelope, Project, Scene, Slot, Track, Zone } from './types';
 
 /**
  * Version 2 added effect columns, release/GAIN, tremolo, noise, pitch modulation, track mix and the
- * loop point. Version 3 added the song key, chord markers and line comments.
+ * loop point. Version 3 added the song key, chord markers and line comments. Version 4 replaced
+ * patterns by song tracks, clips and scenes.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Instant attack, no decay, full sustain: the note holds until key-off. */
 export const DEFAULT_ENVELOPE: Envelope = { attack: 15, decay: 7, sustainLevel: 7, sustainRate: 0 };
@@ -24,7 +25,7 @@ export const DEVICE_DEFAULTS: Pick<Device, 'gain' | 'release' | 'tremolo' | 'fin
 };
 
 /** Track mix fields with their neutral values. */
-export const TRACK_DEFAULTS: Pick<Track, 'volume' | 'pan' | 'transpose'> = { volume: 127, pan: 0, transpose: 0 };
+export const TRACK_DEFAULTS: Pick<Track, 'volume' | 'pan'> = { volume: 127, pan: 0 };
 
 export function newDevice(name: string, mode: DeviceMode = 'poly', zones: Zone[] = [], id = newId('dev')): Device {
   return {
@@ -54,16 +55,20 @@ export function emptyCells(lines: number, columns: number): (Cell | null)[][] {
   return Array.from({ length: lines }, () => Array.from({ length: columns }, () => null));
 }
 
-export function newTrack(deviceId: string | null, noteColumns: number, lines: number): Track {
-  return { deviceId, noteColumns, ...TRACK_DEFAULTS, cells: emptyCells(lines, noteColumns) };
+export function newTrack(name: string, deviceId: string | null, id = newId('trk')): Track {
+  return { id, name, deviceId, ...TRACK_DEFAULTS };
 }
 
-export function newPattern(name: string, lines: number, tracks: Track[], id = newId('pat')): Pattern {
-  return { id, name, lines, tracks, key: null, chords: [], comments: [] };
+export function newClip(trackId: string, name: string, lines: number, noteColumns = 1, id = newId('clp')): Clip {
+  return { id, trackId, name, lines, noteColumns, cells: emptyCells(lines, noteColumns) };
+}
+
+export function newScene(name: string, lines: number, slots: Slot[] = [], id = newId('scn')): Scene {
+  return { id, name, lines, slots, key: null, chords: [], comments: [] };
 }
 
 export function emptyProject(): Project {
-  const pattern = newPattern('Pattern 1', 64, [newTrack(null, 1, 64), newTrack(null, 1, 64), newTrack(null, 1, 64), newTrack(null, 1, 64)]);
+  const scene = newScene('Scene 1', 64);
   return {
     schemaVersion: SCHEMA_VERSION,
     title: 'Untitled',
@@ -71,8 +76,10 @@ export function emptyProject(): Project {
     timing: { bpm: 125, linesPerBeat: 4, ticksPerLine: 6 },
     samples: [],
     devices: [],
-    patterns: [pattern],
-    order: [pattern.id],
+    tracks: [1, 2, 3, 4].map((n) => newTrack(`Track ${n}`, null)),
+    clips: [],
+    scenes: [scene],
+    order: [scene.id],
     loopOrderIndex: 0,
     key: null,
     hardware: {

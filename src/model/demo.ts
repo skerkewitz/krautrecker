@@ -1,7 +1,7 @@
 import { int16ToBase64 } from '../util/base64';
 import { mulberry32 } from '../util/prng';
-import { emptyProject, newDevice, newPattern, newTrack, newZone } from './defaults';
-import type { Cell, Pattern, Project, Sample } from './types';
+import { emptyProject, newClip, newDevice, newScene, newTrack, newZone } from './defaults';
+import type { Cell, Clip, Project, Sample, Scene } from './types';
 
 /**
  * Sample synthesis helpers, and `grooveProject`: a small, stable four-track song that tests use as a
@@ -94,9 +94,17 @@ const SNARE = 38;
 const HAT_CLOSED = 42;
 const HAT_OPEN = 46;
 
-function put(p: Pattern, track: number, line: number, column: number, cell: Cell): void {
-  p.tracks[track].cells[line][column] = cell;
+function put(clips: Clip[], track: number, line: number, column: number, cell: Cell): void {
+  clips[track].cells[line][column] = cell;
 }
+
+/** The groove's tracks: drums (kick/snare and hats in two columns), bass, arp and pad. */
+const GROOVE_TRACKS: [string, string, number][] = [
+  ['trk_1', 'dev_drums', 2],
+  ['trk_2', 'dev_bass', 1],
+  ['trk_3', 'dev_arp', 3],
+  ['trk_4', 'dev_pad', 3],
+];
 
 const CHORDS = [
   { notes: [57, 60, 64], bass: 33 }, // A minor
@@ -105,8 +113,9 @@ const CHORDS = [
   { notes: [55, 59, 62], bass: 31 }, // G major
 ];
 
-function demoPattern(id: string, name: string, variation: boolean): Pattern {
-  const p = newPattern(name, 64, [newTrack('dev_drums', 2, 64), newTrack('dev_bass', 1, 64), newTrack('dev_arp', 3, 64), newTrack('dev_pad', 3, 64)], id);
+/** One scene of the groove, with a new clip on every track. */
+function demoScene(id: string, name: string, variation: boolean): { scene: Scene; clips: Clip[] } {
+  const p = GROOVE_TRACKS.map(([trackId, , columns], i) => newClip(trackId, name, 64, columns, `clp_${id}_${i + 1}`));
   for (let bar = 0; bar < 4; bar++) {
     const base = bar * 16;
     const chord = CHORDS[bar];
@@ -123,7 +132,7 @@ function demoPattern(id: string, name: string, variation: boolean): Pattern {
     chord.notes.forEach((n, c) => put(p, 3, base, c, { note: n, volume: 80 }));
     if (variation) put(p, 3, base + 15, 0, { fx: [{ type: 'vibrato', value: 0x23 }] });
   }
-  return p;
+  return { scene: newScene(name, 64, p.map((c) => ({ trackId: c.trackId, clipId: c.id })), id), clips: p };
 }
 
 /** A four-track groove that uses only the original (version 1) features: the test fixture. */
@@ -162,10 +171,12 @@ export function grooveProject(): Project {
   pad.vibrato = { depth: 0.08, rate: 24, delay: 12, fadeIn: 0 };
 
   project.devices = [drums, bass, arp, pad];
-  const a = demoPattern('pat_a', 'Groove', false);
-  const b = demoPattern('pat_b', 'Groove + fill', true);
-  project.patterns = [a, b];
-  project.order = [a.id, a.id, b.id];
+  project.tracks = GROOVE_TRACKS.map(([id, deviceId]) => newTrack(project.devices.find((d) => d.id === deviceId)!.name, deviceId, id));
+  const a = demoScene('scn_a', 'Groove', false);
+  const b = demoScene('scn_b', 'Groove + fill', true);
+  project.clips = [...a.clips, ...b.clips];
+  project.scenes = [a.scene, b.scene];
+  project.order = [a.scene.id, a.scene.id, b.scene.id];
   project.hardware.echo = { delay: 5, feedback: 50, volumeL: 40, volumeR: 40, fir: [96, 16, 8, 4, 2, 1, 0, 0], writeEnabled: true };
   project.hardware.mainVolumeL = 90;
   project.hardware.mainVolumeR = 90;

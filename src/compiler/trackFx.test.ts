@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { newPattern, newTrack } from '../model/defaults';
-import type { Cell, Effect, EffectType, Project, Track } from '../model/types';
+import type { Cell, Effect, EffectType, Project, Slot } from '../model/types';
 import { LivePlayer, liveSetupFor } from '../dsp/live';
 import { SDsp, type KeyOnParams } from '../dsp/sdsp';
 import { compileSong } from './compile';
-import { device, fixture, TEST_SAMPLE_ID } from './fixtures';
+import { addScene, device, fixture, slotOf, TEST_SAMPLE_ID } from './fixtures';
 import { stereoVolume } from './instrument';
 import type { IR, KeyOnEvent, VoiceEvent } from './ir';
 
@@ -16,20 +15,21 @@ const P = (note: number) => Math.round(0x1000 * 2 ** ((note - 60) / 12));
 const V = (cellVol: number, trackVol = 127) => Math.round((100 * 127 * cellVol * trackVol) / 127 ** 3);
 const fx = (type: EffectType, value: number): { fx: Effect[] } => ({ fx: [{ type, value }] });
 
-function one(cells: CellSpec[], track: Partial<Track> = {}, columns = 1): Project {
-  return fixture([{ device: device('p', 'poly', { maxVoices: 8 }), columns, cells }], (p) => Object.assign(p.patterns[0].tracks[0], track));
+/** Slot overrides: what a pattern header used to hold. */
+type Mix = Partial<Omit<Slot, 'trackId' | 'clipId'>>;
+
+function one(cells: CellSpec[], mix: Mix = {}, columns = 1): Project {
+  return fixture([{ device: device('p', 'poly', { maxVoices: 8 }), columns, cells }], (p) => Object.assign(slotOf(p), mix));
 }
 
-/** Two 8-line patterns of one poly track, with per-pattern track settings. */
-function two(a: CellSpec[], b: CellSpec[], ta: Partial<Track> = {}, tb: Partial<Track> = {}): Project {
+/** Two 8-line scenes of one poly track, with per-scene slot overrides. */
+function two(a: CellSpec[], b: CellSpec[], ta: Mix = {}, tb: Mix = {}): Project {
   return fixture(
     [{ device: device('p', 'poly', { maxVoices: 8 }), cells: a }],
     (p) => {
-      Object.assign(p.patterns[0].tracks[0], ta);
-      const second = newPattern('Q', 8, [{ ...newTrack('p', 1, 8), ...tb }], 'pat_2');
-      for (const [line, col, cell] of b) second.tracks[0].cells[line][col] = cell;
-      p.patterns.push(second);
-      p.order = ['pat_1', 'pat_2'];
+      Object.assign(slotOf(p), ta);
+      addScene(p, 'scn_2', 8, [{ track: 0, cells: b, mix: tb }]);
+      p.order = ['scn_1', 'scn_2'];
     },
     8,
   );
@@ -152,8 +152,8 @@ describe('track effects M, K, X', () => {
     ]);
   });
 
-  it('M, K and X state resets to the next pattern’s own track settings', () => {
-    // Pattern 1 fades its note with M; the note rings into pattern 2, whose header says 7F.
+  it('M, K and X state resets to the next scene’s own starting values', () => {
+    // Scene 1 fades its note with M; the note rings into scene 2, which starts at 7F.
     const ir = compileSong(two([[0, 0, { note: 60 }], [2, 0, fx('trackVolume', 0x20)], [3, 0, fx('trackPan', 0x00)]], [[4, 0, { note: 62 }]]));
     const lane = ir.voices[0];
     expect(volumes(lane).map((e) => [e.tick, e.volL, e.volR])).toEqual([
@@ -165,15 +165,15 @@ describe('track effects M, K, X', () => {
     expect([second.volL, second.volR]).toEqual([V(127), V(127)]);
   });
 
-  it('a pattern sounds the same in the song as played alone', () => {
+  it('a scene sounds the same in the song as played alone', () => {
     const p = two([[0, 0, fx('trackVolume', 0x10)]], [[0, 0, { note: 60 }]], {}, { volume: 90, pan: -10 });
     const inSong = keyOns(compileSong(p))[0];
-    const alone = keyOns(compileSong(p, { order: ['pat_2'] }))[0];
+    const alone = keyOns(compileSong(p, { order: ['scn_2'] }))[0];
     expect([inSong.volL, inSong.volR]).toEqual([alone.volL, alone.volR]);
     expect([alone.volL, alone.volR]).toEqual(Object.values(stereoVolume(V(127, 90), -10)));
   });
 
-  it('a static track volume change at a pattern boundary updates a ringing note', () => {
+  it('a starting volume change at a scene boundary updates a ringing note', () => {
     const lane = compileSong(two([[0, 0, { note: 60 }]], [], {}, { volume: 64 })).voices[0];
     expect(volumes(lane)).toEqual([{ tick: 48, type: 'setVolume', volL: V(127, 64), volR: V(127, 64), source: expect.anything() }]);
   });

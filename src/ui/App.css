@@ -662,10 +662,25 @@ legend {
   color: var(--accent);
   font-weight: 600;
 }
-.th-mode {
-  color: var(--dim);
+.th-clip {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 11.5px;
-  margin-right: auto;
+}
+.th-clip.none {
+  color: var(--dim);
+  font-style: italic;
+}
+.th-row button.th-linked {
+  padding: 0 4px;
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.th-mix label.override {
+  color: var(--accent);
 }
 .th-mix label {
   display: flex;

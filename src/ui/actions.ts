@@ -17,7 +17,7 @@ export function syncEngine(): void {
     liveFor = { devices: p.devices, samples: p.samples, timing: p.timing, seed: p.seed, hardware: p.hardware };
     engine.setLive(liveSetupFor(p));
   }
-  if (s.ui.playing) engine.setIR(s.ui.playMode === 'pattern' ? store.patternIR(s.ui.currentPatternId) : store.songIR());
+  if (s.ui.playing) engine.setIR(s.ui.playMode === 'scene' ? store.sceneIR(s.ui.currentSceneId) : store.songIR());
 }
 
 export async function playSong(fromTick = 0): Promise<void> {
@@ -28,23 +28,23 @@ export async function playSong(fromTick = 0): Promise<void> {
   await engine.play(store.songIR(), fromTick, null, s.ui.loop);
 }
 
-export async function playPattern(fromLine = 0): Promise<void> {
+export async function playScene(fromLine = 0): Promise<void> {
   syncEngine();
   const s = store.getState();
   const tpl = s.project.timing.ticksPerLine;
-  store.setUi({ playing: true, playMode: 'pattern', playTick: fromLine * tpl });
-  // Pattern play always loops, as in most trackers.
-  await engine.play(store.patternIR(s.ui.currentPatternId), fromLine * tpl, 0, true);
+  store.setUi({ playing: true, playMode: 'scene', playTick: fromLine * tpl });
+  // Scene play always loops, as in most trackers.
+  await engine.play(store.sceneIR(s.ui.currentSceneId), fromLine * tpl, 0, true);
 }
 
-/** Plays the song from the cursor line if the pattern is in the song, else loops the pattern from it. */
+/** Plays the song from the cursor line if the scene is in the song, else loops the scene from it. */
 export async function playFromCursor(): Promise<void> {
   const s = store.getState();
   const ir = store.songIR();
   const line = s.ui.cursor.line;
   let orderIndex = s.ui.orderIndex;
-  if (orderIndex < 0 || s.project.order[orderIndex] !== s.ui.currentPatternId) orderIndex = s.project.order.indexOf(s.ui.currentPatternId);
-  if (orderIndex < 0) return playPattern(line);
+  if (orderIndex < 0 || s.project.order[orderIndex] !== s.ui.currentSceneId) orderIndex = s.project.order.indexOf(s.ui.currentSceneId);
+  if (orderIndex < 0) return playScene(line);
   const info = ir.lines.find((l) => l.orderIndex === orderIndex && l.line === line);
   return playSong(info?.tick ?? 0);
 }

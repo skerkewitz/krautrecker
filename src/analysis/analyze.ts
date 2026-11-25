@@ -1,5 +1,6 @@
 import type { DiagnosticKind, SourceRef } from '../compiler/ir';
-import { keyName, patternKey } from '../model/harmony';
+import { keyName, sceneKey } from '../model/harmony';
+import { songIndex } from '../model/song';
 import type { Project } from '../model/types';
 import { BANDS, bandShares, levels, measurePitches, tuningStats, type Levels, type TuningStats } from './measure';
 import type { ClipCounts, Rendered, SongRender } from './render';
@@ -17,8 +18,8 @@ export const MASKING_MIN_BAND = 0.5;
 
 export interface Position {
   orderIndex: number;
-  patternId: string;
-  patternName: string;
+  sceneId: string;
+  sceneName: string;
   line: number;
   track: number;
   column: number;
@@ -60,8 +61,8 @@ export interface Masking {
 
 export interface SectionAnalysis {
   orderIndex: number;
-  patternId: string;
-  patternName: string;
+  sceneId: string;
+  sceneName: string;
   /** False for the intro (before the loop point). */
   inLoop: boolean;
   lines: number;
@@ -90,13 +91,13 @@ export interface DiagnosticGroup {
 }
 
 export interface CommentInfo {
-  patternId: string;
-  patternName: string;
+  sceneId: string;
+  sceneName: string;
   line: number;
   track: number | null;
   trackLabel: string | null;
   text: string;
-  /** Order entries that play this pattern, with the comment's time in each. */
+  /** Order entries that play this scene, with the comment's time in each. */
   plays: { orderIndex: number; seconds: number }[];
 }
 
@@ -165,23 +166,22 @@ function masking(tracks: TrackSignal[]): Masking[] {
 export function analyzeSong(project: Project, render: SongRender): Analysis {
   const { ir, tickStarts, sampleRate } = render;
   const tpl = ir.timing.ticksPerLine;
-  const patterns = new Map(project.patterns.map((p) => [p.id, p]));
+  const scenes = songIndex(project).scenes;
   const devices = new Map(project.devices.map((d) => [d.id, d]));
   const seconds = (sample: number) => sample / sampleRate;
   const tickSeconds = (tick: number) => seconds(tickStarts[Math.max(0, Math.min(tick, tickStarts.length - 1))]);
 
-  // Sections: one per order entry that exists (the compiler skips missing patterns).
-  const entries: { orderIndex: number; patternId: string; firstLine: number; lines: number }[] = [];
+  // Sections: one per order entry that exists (the compiler skips missing scenes).
+  const entries: { orderIndex: number; sceneId: string; firstLine: number; lines: number }[] = [];
   ir.lines.forEach((l, i) => {
     const last = entries[entries.length - 1];
     if (last && last.orderIndex === l.orderIndex) last.lines++;
-    else entries.push({ orderIndex: l.orderIndex, patternId: l.patternId, firstLine: i, lines: 1 });
+    else entries.push({ orderIndex: l.orderIndex, sceneId: l.sceneId, firstLine: i, lines: 1 });
   });
 
-  // Tracks across the song, labelled by the devices they play.
-  const trackCount = entries.reduce((m, e) => Math.max(m, patterns.get(e.patternId)?.tracks.length ?? 0), 0);
-  const deviceIdsOf = (t: number) => [...new Set(entries.map((e) => patterns.get(e.patternId)?.tracks[t]?.deviceId).filter((d): d is string => !!d))];
-  const labels = Array.from({ length: trackCount }, (_, t) => deviceIdsOf(t).map((id) => devices.get(id)?.name ?? id).join(' / ') || '(no device)');
+  // The song tracks, labelled by their names.
+  const labels = project.tracks.map((t) => t.name);
+  const deviceIdsOf = (t: number) => (project.tracks[t]?.deviceId ? [project.tracks[t].deviceId!] : []);
   const pitches = measurePitches(project, ir, render.built);
   const sounding = new Set(render.stems.map((s) => s.track));
   for (const lane of ir.voices) for (const ev of lane) if (ev.type === 'keyOn') sounding.add(ev.source.track);
@@ -198,17 +198,17 @@ export function analyzeSong(project: Project, render: SongRender): Analysis {
 
   const usable = 8 - ir.reservedVoices.length;
   const sections: SectionAnalysis[] = entries.map((e) => {
-    const pattern = patterns.get(e.patternId)!;
+    const scene = scenes.get(e.sceneId)!;
     const startTick = ir.lines[e.firstLine].tick;
     const startSample = tickStarts[startTick];
     const endSample = tickStarts[Math.min(startTick + e.lines * tpl, ir.totalTicks)];
     const trackStats = trackSignals(render, startSample, endSample);
     const usage = ir.voiceUsage.slice(e.firstLine, e.firstLine + e.lines);
-    const key = patternKey(project, pattern);
+    const key = sceneKey(project, scene);
     return {
       orderIndex: e.orderIndex,
-      patternId: e.patternId,
-      patternName: pattern.name,
+      sceneId: e.sceneId,
+      sceneName: scene.name,
       inLoop: e.orderIndex >= project.loopOrderIndex,
       lines: e.lines,
       startSample,
@@ -216,7 +216,7 @@ export function analyzeSong(project: Project, render: SongRender): Analysis {
       startSeconds: seconds(startSample),
       seconds: seconds(endSample - startSample),
       key: key ? keyName(key) : null,
-      chords: pattern.chords.map((c) => ({ line: c.line, symbol: c.symbol })),
+      chords: scene.chords.map((c) => ({ line: c.line, symbol: c.symbol })),
       mix: signal(render.mix, render.segments, startSample, endSample),
       tracks: trackStats,
       masking: masking(trackStats),
@@ -232,7 +232,7 @@ export function analyzeSong(project: Project, render: SongRender): Analysis {
   const position = (src: SourceRef | undefined, tick: number | undefined): Position | null => {
     if (!src) return null;
     const t = tick ?? ir.lines.find((l) => l.orderIndex === src.orderIndex && l.line === src.line)?.tick ?? 0;
-    return { ...src, patternName: patterns.get(src.patternId)?.name ?? src.patternId, seconds: tickSeconds(t) };
+    return { orderIndex: src.orderIndex, sceneId: src.sceneId, sceneName: scenes.get(src.sceneId)?.name ?? src.sceneId, line: src.line, track: src.track, column: src.column, seconds: tickSeconds(t) };
   };
   const groups = new Map<DiagnosticKind, DiagnosticGroup>();
   const rank = { info: 0, warning: 1, error: 2 } as const;
@@ -246,17 +246,20 @@ export function analyzeSong(project: Project, render: SongRender): Analysis {
   const diagnostics = [...groups.values()].sort((a, b) => rank[b.severity] - rank[a.severity] || b.count - a.count);
 
   const comments: CommentInfo[] = [];
-  for (const pattern of project.patterns) {
-    for (const c of [...pattern.comments].sort((a, b) => a.line - b.line || (a.track ?? -1) - (b.track ?? -1))) {
+  const trackIndex = songIndex(project).trackIndex;
+  const indexOf = (id: string | null) => (id === null ? null : (trackIndex.get(id) ?? null));
+  for (const scene of project.scenes) {
+    for (const c of [...scene.comments].sort((a, b) => a.line - b.line || (indexOf(a.trackId) ?? -1) - (indexOf(b.trackId) ?? -1))) {
+      const track = indexOf(c.trackId);
       comments.push({
-        patternId: pattern.id,
-        patternName: pattern.name,
+        sceneId: scene.id,
+        sceneName: scene.name,
         line: c.line,
-        track: c.track,
-        trackLabel: c.track === null ? null : (labels[c.track] ?? null),
+        track,
+        trackLabel: track === null ? null : (labels[track] ?? null),
         text: c.text,
         plays: entries
-          .filter((e) => e.patternId === pattern.id && c.line < e.lines)
+          .filter((e) => e.sceneId === scene.id && c.line < e.lines)
           .map((e) => ({ orderIndex: e.orderIndex, seconds: tickSeconds(ir.lines[e.firstLine + c.line].tick) })),
       });
     }

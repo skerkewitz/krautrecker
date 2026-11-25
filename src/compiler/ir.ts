@@ -1,18 +1,25 @@
 import type { DspEnvelope, EchoParams } from '../dsp/sdsp';
-import type { DeviceId, PatternId, SampleId } from '../model/types';
+import type { ClipId, DeviceId, SampleId, SceneId } from '../model/types';
 
 /**
  * The IR: low-level, tick-resolution data for the 8 hardware voices. It is a build artifact,
  * regenerated from the project on every change, and never edited or saved.
  */
 
-/** Where an IR event came from, so the UI can link back to the cell. */
+/**
+ * Where an IR event came from, so the UI can link back to the cell: the scene and its line as the
+ * song plays them, and the clip line that holds the cell (they differ where a clip loops).
+ */
 export interface SourceRef {
   orderIndex: number;
-  patternId: PatternId;
+  sceneId: SceneId;
+  /** Track index in `project.tracks`. */
   track: number;
   line: number;
   column: number;
+  /** The clip that holds the cell, or null for events without one (live play). */
+  clipId: ClipId | null;
+  clipLine: number;
 }
 
 export interface KeyOnData {
@@ -117,7 +124,7 @@ export type DiagnosticCategory = Diagnostic['category'];
 
 export interface LineInfo {
   orderIndex: number;
-  patternId: PatternId;
+  sceneId: SceneId;
   line: number;
   tick: number;
 }

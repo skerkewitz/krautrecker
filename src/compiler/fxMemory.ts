@@ -8,7 +8,7 @@ const NIBBLE_MEMORY: ReadonlySet<EffectType> = new Set<EffectType>(['vibrato', '
  * FT2-style effect memory for one track. A value of 00 on an effect in `FX_MEMORY` repeats the
  * last non-zero value of that type in the same note column; vibrato and tremolo remember each
  * nibble separately. The memory lives as long as the track processor, so it carries across lines
- * and patterns in song order, as a sound driver reading the song front to back would see it.
+ * and scenes in song order, as a sound driver reading the song front to back would see it.
  *
  * Resolving here, before any effect is applied, means every effect implementation sees the value
  * that will actually play and never has to know about memory.

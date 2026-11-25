@@ -83,7 +83,7 @@ export function IRView() {
   let focus = -1;
   if (ui.playing && ui.playMode === 'song') focus = Math.floor(ui.playTick / tpl);
   else {
-    const oi = ui.orderIndex >= 0 ? ui.orderIndex : project.order.indexOf(ui.currentPatternId);
+    const oi = ui.orderIndex >= 0 ? ui.orderIndex : project.order.indexOf(ui.currentSceneId);
     focus = ir.lines.findIndex((l) => l.orderIndex === oi && l.line === ui.cursor.line);
   }
   const w = Math.max(size.w, (GUTTER + VOICE_CHARS * 8) * cw + 6);
@@ -135,7 +135,7 @@ export function IRView() {
     const src = rows[li]?.[v]?.source;
     if (src) {
       store.setUi({
-        currentPatternId: src.patternId,
+        currentSceneId: src.sceneId,
         orderIndex: src.orderIndex,
         cursor: { track: src.track, column: src.column, field: 0, line: src.line },
         selection: null,

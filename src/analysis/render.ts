@@ -31,7 +31,7 @@ export interface Rendered {
 }
 
 export interface Stem extends Rendered {
-  /** Track index, counted across patterns (track 0 of every pattern is stem 0). */
+  /** Track index in `project.tracks`. */
   track: number;
 }
 

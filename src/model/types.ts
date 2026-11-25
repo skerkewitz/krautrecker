@@ -7,7 +7,9 @@
 
 export type SampleId = string;
 export type DeviceId = string;
-export type PatternId = string;
+export type TrackId = string;
+export type ClipId = string;
+export type SceneId = string;
 
 /** MIDI note number, 0..127. 60 = C-4. */
 export type Note = number;
@@ -19,9 +21,13 @@ export interface Project {
   timing: Timing;
   samples: Sample[];
   devices: Device[];
-  patterns: Pattern[];
-  /** Song arrangement: pattern IDs in play order. */
-  order: PatternId[];
+  /** The song's tracks, top to bottom. Each plays one device for the whole song. */
+  tracks: Track[];
+  /** Every clip of every track. A clip can sit in several scenes (it is linked, not copied). */
+  clips: Clip[];
+  scenes: Scene[];
+  /** Song arrangement: scene IDs in play order. */
+  order: SceneId[];
   hardware: HardwareSettings;
   /** Seed for every "random" behaviour, so compiling stays deterministic. */
   seed: number;
@@ -46,20 +52,20 @@ export interface MusicalKey {
 }
 
 /**
- * A chord symbol at a pattern line, e.g. "Em", "D/E", "Cmaj7", "Bbsus4". It holds until the next
- * marker, also across pattern boundaries in song order.
+ * A chord symbol at a scene line, e.g. "Em", "D/E", "Cmaj7", "Bbsus4". It holds until the next
+ * marker, also across scene boundaries in song order.
  */
 export interface ChordMarker {
   line: number;
   symbol: string;
 }
 
-/** A note left at a pattern line, for the composer or for feedback ("bar 3, lead: sounds off"). */
+/** A note left at a scene line, for the composer or for feedback ("bar 3, lead: sounds off"). */
 export interface LineComment {
   id: string;
   line: number;
-  /** Track index, or null when the comment is about the whole line. */
-  track: number | null;
+  /** The track it is about, or null when the comment is about the whole line. */
+  trackId: TrackId | null;
   text: string;
 }
 
@@ -248,30 +254,61 @@ export interface Zone {
   noise?: number;
 }
 
-export interface Pattern {
-  id: PatternId;
+/**
+ * A song track: one device for the whole song, and its mix. Its notes live in clips; which clip
+ * plays when is decided by the scenes.
+ */
+export interface Track {
+  id: TrackId;
+  name: string;
+  deviceId: DeviceId | null;
+  /** Track (channel) volume 0..127, multiplied into every note. A scene slot may override it. */
+  volume: number;
+  /** Track pan -64..63, added to note pan. A scene slot may override it. */
+  pan: number;
+}
+
+/** A piece of one track's music: tracker cells with their own length. */
+export interface Clip {
+  id: ClipId;
+  trackId: TrackId;
+  name: string;
+  /** Length in lines. In a longer scene the clip loops; in a shorter one it is cut off. */
+  lines: number;
+  /** 1..8. More columns allow chords. */
+  noteColumns: number;
+  /** cells[line][column]; null = empty cell. */
+  cells: (Cell | null)[][];
+}
+
+/**
+ * What one track does in a scene: which clip plays (null = none), and optional mix values that
+ * replace the track's own for this scene only.
+ */
+export interface Slot {
+  trackId: TrackId;
+  clipId: ClipId | null;
+  volume?: number;
+  pan?: number;
+  /** Semitones added to every note of the clip in this scene. */
+  transpose?: number;
+}
+
+/**
+ * A scene: one slot per track that plays something, played together for `lines` lines. The order
+ * list arranges scenes into the song.
+ */
+export interface Scene {
+  id: SceneId;
   name: string;
   lines: number;
-  tracks: Track[];
-  /** Key of this pattern when it differs from the song key (a modulation); null = song key. */
+  /** At most one slot per track; tracks without a slot are silent in this scene. */
+  slots: Slot[];
+  /** Key of this scene when it differs from the song key (a modulation); null = song key. */
   key: MusicalKey | null;
   /** Chord markers, sorted by line. */
   chords: ChordMarker[];
   comments: LineComment[];
-}
-
-export interface Track {
-  deviceId: DeviceId | null;
-  /** 1..8. More columns allow chords. */
-  noteColumns: number;
-  /** Track (channel) volume 0..127, multiplied into every note. */
-  volume: number;
-  /** Track pan -64..63, added to note pan. */
-  pan: number;
-  /** Semitones added to every note of this track. */
-  transpose: number;
-  /** cells[line][column]; null = empty cell. */
-  cells: (Cell | null)[][];
 }
 
 export const NOTE_OFF = 'OFF';

@@ -14,24 +14,65 @@ global lane, with diagnostics and an ARAM estimate. The UI sends the BRR bank an
 AudioWorklet, where `Sequencer` fires each tick's events into `SDsp`, the S-DSP model.
 
 Because nothing flows back, the editor can recompile on every keystroke and the player never needs to
-know what a device or a pattern is. It only knows key-on, key-off, pitch, volume and envelope, which is
+know what a device or a clip is. It only knows key-on, key-off, pitch, volume and envelope, which is
 also all a real sound driver will receive in Milestone 2.
+
+## A song is tracks, clips and scenes
+
+The kickoff describes a tracker song: patterns that hold every track at once, played in the order list.
+Version 4 of the project file splits that up the way NI Maschine does, because a pattern welds all
+tracks together: a drum groove that runs through the whole song had to be copied into every pattern,
+and any change to it copied again. The song now has four parts:
+
+| Part | What it is |
+| --- | --- |
+| `Track` | A song track: one device for the whole song, with its volume and pan. |
+| `Clip` | One track's music: tracker cells with their own length and note columns. |
+| `Scene` | One slot per track that plays something: a clip, and optional volume, pan and transpose for this scene. Key, chord markers and comments belong to the scene too. |
+| `order` | Scene IDs in play order, with the loop point, exactly as before. |
+
+A clip shorter than its scene loops, and a longer one is cut, so a one-bar drum clip fills a four-bar
+scene by itself. A clip can sit in several scenes; it is then *linked*, and an edit reaches every scene
+that plays it. Linking is the default because it is what saves the copying, and it matches how SNES
+drivers store songs: Nintendo's driver points each channel of a block at a sequence, and the same
+sequence can be pointed at again. A scene that needs a variation gets its own copy ("make unique"), and
+a transposed or quieter repeat needs no copy at all, because the slot holds those values.
+
+Slot values replace the track's own for that scene only, and the editor stores a value only where it
+differs. We chose song-level tracks with slot overrides over a full mix header per slot, because the
+same clip at the same level is the common case and a mixer per track is what the composer expects.
+
+The compiler sees none of this structure. For each scene in the order list it builds one `SceneTrack`
+per song track (device, the mix the scene starts with, the clip) and tiles the clip's cells over the
+scene's lines; from there stages 2 and 3 run as they always did. The track index is the position in
+`project.tracks`, so per-track state such as the arpeggiator's seed stays put.
+
+Old files migrate without changing a sound: every pattern becomes a scene with the same ID, every
+non-empty pattern track its own clip (nothing is linked behind the composer's back), the most common
+header becomes the track's mix, and differing headers become slot overrides. The test in
+`src/io/io.test.ts` pushes the demo song through the old format and back and requires identical IR.
+Two rare cases differ: a pattern with fewer tracks, or with no device on a track, used to cut the notes
+still ringing on that track from the pattern before; now they ring on.
+
+This is the first step of three. The tracker still edits one scene at a time; a scene grid, a song view
+and a piano roll with effect lanes follow on the same model.
 
 ## The compiler runs in three stages
 
-**Stage 1** parses a pattern into time-ordered column entries: notes, volume and pan changes at their
-delayed tick, effects at the start of their line. It depends only on the pattern and ticks-per-line, so
-its result is cached per pattern object. Editing one pattern re-parses that pattern alone, which is the
-"incremental recompilation per pattern" the kickoff asks for.
+**Stage 1** parses a clip into time-ordered column entries: notes, volume and pan changes at their
+delayed tick, effects at the start of their line. It depends only on the clip and ticks-per-line, so
+its result is cached per clip object, and each scene then repeats or cuts those entries to its own
+length. Editing one clip re-parses that clip alone, which is the "incremental recompilation per
+pattern" the kickoff asks for.
 
 **Stage 2** runs each track through its device's rules, tick by tick, and produces *logical notes*: one
 for everything that wants a hardware voice, with the events it will send. Mono, legato, arpeggio and
 drum behaviour, effects and vibrato all live here. **Stage 3** assigns the logical notes to the eight
 hardware voices.
 
-Stages 2 and 3 run over the whole song rather than per pattern, because a note can ring across a
-pattern boundary and voice ownership carries over from one pattern to the next. Caching their output
-per pattern would give wrong results at every boundary. Both stages are linear in the number of ticks,
+Stages 2 and 3 run over the whole song rather than per scene, because a note can ring across a
+scene boundary and voice ownership carries over from one scene to the next. Caching their output
+per scene would give wrong results at every boundary. Both stages are linear in the number of ticks,
 and the demo song compiles in a few milliseconds, so this costs nothing noticeable today.
 
 ## Groups express which notes share a voice
@@ -122,7 +163,7 @@ worklet, one tick at a time at the song's tempo, and writes the resulting events
 That DSP is mixed on top of the song, so live notes never take one of the song's eight voices. The song
 itself is still only played from compiled IR, as principle 3 requires.
 
-Each device being played gets one track processor, and keys become the same column entries a pattern
+Each device being played gets one track processor, and keys become the same column entries a clip
 would contain: in poly, arp and drum mode each held key occupies a note column, and releasing it writes
 a note-off. Two keyboard conventions are added on top, because a held key is not a tracker cell. In
 mono and legato mode, releasing the sounding key falls back to the most recent key still held, as on a
@@ -140,14 +181,14 @@ that renders only while a sample is sounding.
 Every effect stores a type and one byte, as in classic trackers, so it fits in one cell and is typed as
 a letter plus two hex digits. Each note column has two effect columns, so a slide and a volume fade can
 share a line. The byte's meaning for each of the 21 effects is documented on `Effect` in
-`src/model/types.ts`, and the pattern editor shows it while the cursor is on an effect field.
+`src/model/types.ts`, and the tracker shows it while the cursor is on an effect field.
 
 Effects act on the line they are written on. To keep a slide going, you write it again on the next
 line with the value `00`, which repeats the last non-zero value of that effect in the same column (the
 FastTracker 2 convention). This effect memory is resolved in one place, `FxMemory`, as a line's effects
 are read, so every effect implementation sees the value that actually plays. It carries across lines
-and patterns in song order. Vibrato and tremolo remember each nibble separately, so `V05` after `V23`
-plays as `V25`. Two consequences follow from resolving memory at compile time: playing one pattern on
+and scenes in song order. Vibrato and tremolo remember each nibble separately, so `V05` after `V23`
+plays as `V25`. Two consequences follow from resolving memory at compile time: playing one scene on
 its own starts with empty memory, and after the song loops back, memory continues from the song's end,
 not from the loop point.
 
@@ -158,14 +199,15 @@ echo feedback, echo freeze) act on the whole song. Track and global effects work
 sounds, so they run through their own hooks in `TrackProcessor.tick` rather than through the per-note
 effect code.
 
-## Track mix: header values reset at every pattern
+## Track mix: every scene starts from its own values
 
-Each track in a pattern has a volume, pan and transpose in its header. `M`, `K` and `X` change the
-track's current volume and pan, and that change lasts until the next pattern starts, where the values
-return to that pattern's header. We chose the reset so that a pattern sounds the same wherever it sits
-in the order list and when it is played on its own, and so that the header shows what the track really
-starts with. The cost is that a fade across two patterns needs the second pattern's header value, or an
-`M` on its first line.
+Each scene starts a track at the track's volume and pan, or at the values its slot overrides them with,
+and at the slot's transpose; the tracker's track header shows these starting values and highlights the
+overridden ones. `M`, `K` and `X` change the track's current volume and pan, and that change lasts until
+the next scene starts, where the values return to that scene's own. We chose the reset so that a scene
+sounds the same wherever it sits in the order list and when it is played on its own, and so that the
+header shows what the track really starts with. The cost is that a fade across two scenes needs the
+second scene's slot volume, or an `M` on its first line.
 
 Transpose shifts notes before zone selection, so on a drum track it changes which drum plays. A
 device's fine tune adds cents to every note's pitch.
@@ -254,8 +296,8 @@ analysis command can report all three.
 
 ## Harmony is stated, not inferred
 
-A song can declare its key, a pattern can declare a different key (a modulation), and chord markers
-name the chord at a line until the next marker, also across pattern boundaries in song order. None of
+A song can declare its key, a scene can declare a different key (a modulation), and chord markers
+name the chord at a line until the next marker, also across scene boundaries in song order. None of
 this changes the sound. It records what the composer intends, so the editor can show a note's scale
 degree and its relation to the chord, and the musical checks can compare the notes with that intent.
 We chose stated harmony over chord detection because detection guesses, and a check built on a guess
@@ -295,9 +337,11 @@ tracks' volumes at zero. Removing events would change voice allocation (a stolen
 its own stem) and would break pitch modulation, which reads the neighbouring voice before its volume.
 Without clipping, the stems add up to the mix within one sample step.
 
-The pattern text format serves the same reader. It writes cells as the editor shows them, one pattern
-line per text line, so patterns can be read and written outside the app and exchanged through the
-system clipboard.
+The pattern text format serves the same reader. It writes a scene's cells as the tracker shows them,
+one line per text line and one column group per song track, so scenes can be read and written outside
+the app and exchanged through the system clipboard. Importing a scene keeps the clip of every track
+whose cells did not change, links included, and gives every changed track a new clip of its own, so an
+import never silently edits another scene.
 
 ## Known gaps in this prototype
 

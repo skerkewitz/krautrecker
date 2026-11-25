@@ -1,4 +1,4 @@
-import type { ChordMarker, Mode, MusicalKey, Pattern, Project } from './types';
+import type { ChordMarker, Mode, MusicalKey, Project, Scene } from './types';
 
 /**
  * Harmony helpers: keys, scales and chord symbols. Pure and used by the editor (scale degrees,
@@ -114,25 +114,25 @@ export function parseChord(symbol: string): Chord | null {
   return { symbol: text, root: head.pc, bass, tones };
 }
 
-/** The key in force for a pattern: its own key, else the song key. */
-export function patternKey(project: Project, pattern: Pattern): MusicalKey | null {
-  return pattern.key ?? project.key;
+/** The key in force for a scene: its own key, else the song key. */
+export function sceneKey(project: Project, scene: Scene): MusicalKey | null {
+  return scene.key ?? project.key;
 }
 
 /**
  * The chord marker in force at each line of the song, following the order list: a marker holds
- * until the next one, also across pattern boundaries. Returns one entry per song line.
+ * until the next one, also across scene boundaries. Returns one entry per song line.
  */
 export function chordsBySongLine(project: Project): (ChordMarker | null)[] {
-  const patterns = new Map(project.patterns.map((p) => [p.id, p]));
+  const scenes = new Map(project.scenes.map((s) => [s.id, s]));
   const out: (ChordMarker | null)[] = [];
   let current: ChordMarker | null = null;
   for (const id of project.order) {
-    const pat = patterns.get(id);
-    if (!pat) continue;
-    const markers = [...pat.chords].sort((a, b) => a.line - b.line);
+    const scene = scenes.get(id);
+    if (!scene) continue;
+    const markers = [...scene.chords].sort((a, b) => a.line - b.line);
     let m = 0;
-    for (let line = 0; line < pat.lines; line++) {
+    for (let line = 0; line < scene.lines; line++) {
       while (m < markers.length && markers[m].line <= line) current = markers[m++];
       out.push(current);
     }

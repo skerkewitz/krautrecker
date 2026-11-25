@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { IR } from '../compiler/ir';
-import { newTrack } from '../model/defaults';
 import { FX_LETTERS, hex, noteName } from '../model/notes';
-import { FX_COLUMNS, NOTE_CUT, NOTE_OFF, type Cell, type ChordMarker, type Pattern, type Track } from '../model/types';
-import { auditionOff, auditionOn, playFromCursor, playPattern, togglePlay } from './actions';
+import { FX_COLUMNS, NOTE_CUT, NOTE_OFF, type Cell, type ChordMarker } from '../model/types';
+import { auditionOff, auditionOn, playFromCursor, playScene, togglePlay } from './actions';
 import { CHORD_LANE_CHARS, drawAnnotations, LINE_NUMBER_CHARS } from './annotationCanvas';
 import { openChordEditor, openCommentEditor } from './annotationEditor';
 import { AnnotationOverlay, type HoverTarget } from './AnnotationOverlay';
@@ -23,10 +22,23 @@ import {
   selectAllInTrack,
   selectionRect,
   setCursor,
-} from './patternEdit';
+} from './trackerEdit';
 import { CursorComment, KeyPicker, NoteInfo } from './HarmonyBar';
-import { chordInForce, commentsAfterTrackDelete, dropAnnotationsPast } from './harmonyEdit';
-import { clonePatternCells, Field, FIELD_COUNT, fxField, store, updatePattern, useStore } from './store';
+import { chordInForce } from './harmonyEdit';
+import {
+  addTrack,
+  isRepeat,
+  makeClipUnique,
+  removeTrack,
+  sceneGrid,
+  setClipColumns,
+  setSceneLines,
+  setSlotMix,
+  setTrackDevice,
+  updateScene,
+  type SceneGrid,
+} from './sceneEdit';
+import { Field, FIELD_COUNT, fxField, store, useStore } from './store';
 import { measureChar, prepareCanvas, theme } from './theme';
 import { NumberInput } from './widgets';
 
@@ -44,19 +56,19 @@ function trackChars(cols: number): number {
 }
 
 /** Start of each track in chars, after the gutter. */
-function trackStarts(pat: Pattern): number[] {
+function trackStarts(grid: SceneGrid): number[] {
   let x = GUTTER_CHARS;
-  return pat.tracks.map((t) => {
+  return grid.tracks.map((t) => {
     const start = x;
     x += trackChars(t.noteColumns);
     return start;
   });
 }
 
-/** Cells the compiler flagged (stolen voice, clamped pitch...), keyed "pattern:track:line:col". */
+/** Cells the compiler flagged (stolen voice, clamped pitch...), keyed "scene:track:line:col". */
 function diagnosticMarks(ir: IR): Map<string, 'warn' | 'error'> {
   const marks = new Map<string, 'warn' | 'error'>();
-  const key = (s: { patternId: string; track: number; line: number; column: number }) => `${s.patternId}:${s.track}:${s.line}:${s.column}`;
+  const key = (s: { sceneId: string; track: number; line: number; column: number }) => `${s.sceneId}:${s.track}:${s.line}:${s.column}`;
   for (const d of ir.diagnostics) {
     if (!d.source || d.severity === 'info') continue;
     const k = key(d.source);
@@ -66,10 +78,11 @@ function diagnosticMarks(ir: IR): Map<string, 'warn' | 'error'> {
   return marks;
 }
 
-export function PatternEditor() {
+export function SceneEditor() {
   const project = useStore((s) => s.project);
   const ui = useStore((s) => s.ui);
-  const pattern = project.patterns.find((p) => p.id === ui.currentPatternId);
+  const scene = project.scenes.find((p) => p.id === ui.currentSceneId);
+  const grid = scene ? sceneGrid(project, scene) : undefined;
   const ir = useMemo(() => store.songIR(), [project]);
   const marks = useMemo(() => diagnosticMarks(ir), [ir]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -94,41 +107,41 @@ export function PatternEditor() {
   // The line shown at the centre: the play position when following, otherwise the cursor.
   const tpl = project.timing.ticksPerLine;
   let playLine = -1;
-  if (ui.playing && pattern) {
-    if (ui.playMode === 'pattern') playLine = Math.floor(ui.playTick / tpl) % pattern.lines;
+  if (ui.playing && scene) {
+    if (ui.playMode === 'scene') playLine = Math.floor(ui.playTick / tpl) % scene.lines;
     else {
       const info = ir.lines[Math.floor(ui.playTick / tpl)];
-      if (info && info.patternId === pattern.id && (ui.orderIndex < 0 || info.orderIndex === ui.orderIndex)) playLine = info.line;
+      if (info && info.sceneId === scene.id && (ui.orderIndex < 0 || info.orderIndex === ui.orderIndex)) playLine = info.line;
     }
   }
   const centerLine = ui.follow && playLine >= 0 ? playLine : ui.cursor.line;
 
-  const totalChars = GUTTER_CHARS + (pattern?.tracks.reduce((a, t) => a + trackChars(t.noteColumns), 0) ?? 0);
+  const totalChars = GUTTER_CHARS + (grid?.tracks.reduce((a, t) => a + trackChars(t.noteColumns), 0) ?? 0);
   const canvasW = Math.max(size.w, totalChars * cw + 8);
   const canvasH = Math.max(50, size.h - HEADER_H - 14);
   const rows = Math.floor(canvasH / theme.lineHeight);
   const first = centerLine - Math.floor(rows / 2);
-  const carried = pattern ? chordInForce(project, pattern, ui.orderIndex, -1) : null;
+  const carried = scene ? chordInForce(project, scene, ui.orderIndex, -1) : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !pattern) return;
+    if (!canvas || !grid) return;
     const ctx = prepareCanvas(canvas, canvasW, canvasH);
-    drawPattern(ctx, canvasW, canvasH, cw, pattern, ui, centerLine, playLine, marks, project.timing.linesPerBeat, carried);
+    drawScene(ctx, canvasW, canvasH, cw, grid, ui, centerLine, playLine, marks, project.timing.linesPerBeat, carried);
   });
 
   // Keep the cursor's track scrolled into view.
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !pattern) return;
+    if (!el || !grid) return;
     let x = GUTTER_CHARS * cw;
-    for (let t = 0; t < ui.cursor.track; t++) x += trackChars(pattern.tracks[t].noteColumns) * cw;
-    const w = trackChars(pattern.tracks[ui.cursor.track]?.noteColumns ?? 1) * cw;
+    for (let t = 0; t < ui.cursor.track; t++) x += trackChars(grid.tracks[t].noteColumns) * cw;
+    const w = trackChars(grid.tracks[ui.cursor.track]?.noteColumns ?? 1) * cw;
     if (x < el.scrollLeft) el.scrollLeft = x - GUTTER_CHARS * cw;
     else if (x + w > el.scrollLeft + el.clientWidth) el.scrollLeft = x + w - el.clientWidth + 10;
-  }, [ui.cursor.track, pattern, cw]);
+  }, [ui.cursor.track, grid, cw]);
 
-  if (!pattern) return <div className="panel-empty">No pattern. Create one in the order list.</div>;
+  if (!grid) return <div className="panel-empty">No scene. Create one in the order list.</div>;
 
   const hit = (e: React.MouseEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -136,14 +149,14 @@ export function PatternEditor() {
     const y = e.clientY - rect.top;
     const line = first + Math.floor(y / theme.lineHeight);
     let c = Math.floor(x / cw) - GUTTER_CHARS;
-    for (let t = 0; t < pattern.tracks.length; t++) {
-      const tc = trackChars(pattern.tracks[t].noteColumns);
+    for (let t = 0; t < grid.tracks.length; t++) {
+      const tc = trackChars(grid.tracks[t].noteColumns);
       if (c < tc) {
-        const column = Math.max(0, Math.min(pattern.tracks[t].noteColumns - 1, Math.floor(c / COL_CHARS)));
+        const column = Math.max(0, Math.min(grid.tracks[t].noteColumns - 1, Math.floor(c / COL_CHARS)));
         const off = c - column * COL_CHARS;
         let field = 0;
         for (let f = 0; f < FIELD_COUNT; f++) if (off >= FIELD_X[f]) field = f;
-        return { track: t, column, field, line: Math.max(0, Math.min(pattern.lines - 1, line)) };
+        return { track: t, column, field, line: Math.max(0, Math.min(grid.scene.lines - 1, line)) };
       }
       c -= tc;
     }
@@ -185,14 +198,14 @@ export function PatternEditor() {
 
   return (
     <div className="pattern-editor">
-      <PatternBar pattern={pattern} />
+      <SceneBar grid={grid} />
       <div className="pe-scroll" ref={scrollRef}>
         <div className="pe-headers" style={{ width: canvasW, height: HEADER_H }}>
           <div className="pe-gutter-head" style={{ width: GUTTER_CHARS * cw, paddingLeft: LINE_NUMBER_CHARS * cw }} title="Chord markers (Ctrl+K)">
             chord
           </div>
-          {pattern.tracks.map((t, i) => (
-            <TrackHeader key={i} pattern={pattern} index={i} width={trackChars(t.noteColumns) * cw} active={i === ui.cursor.track} />
+          {grid.tracks.map((t, i) => (
+            <TrackHeader key={t.track.id} grid={grid} index={i} width={trackChars(t.noteColumns) * cw} active={i === ui.cursor.track} />
           ))}
         </div>
         <canvas
@@ -208,18 +221,18 @@ export function PatternEditor() {
           onDoubleClick={onDoubleClick}
           onWheel={onWheel}
         />
-        <AnnotationOverlay pattern={pattern} first={first} rows={rows} cw={cw} trackX={trackStarts(pattern)} top={HEADER_H} hover={hover} carried={carried} />
+        <AnnotationOverlay grid={grid} first={first} rows={rows} cw={cw} trackX={trackStarts(grid)} top={HEADER_H} hover={hover} carried={carried} />
       </div>
     </div>
   );
 }
 
-function drawPattern(
+function drawScene(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   cw: number,
-  pat: Pattern,
+  grid: SceneGrid,
   ui: ReturnType<typeof store.getState>['ui'],
   centerLine: number,
   playLine: number,
@@ -232,18 +245,18 @@ function drawPattern(
   ctx.fillRect(0, 0, w, h);
   const rows = Math.floor(h / LH);
   const first = centerLine - Math.floor(rows / 2);
-  const sel = ui.selection ? selectionRect(pat, ui.selection) : null;
+  const sel = ui.selection ? selectionRect(grid, ui.selection) : null;
 
   // Track x positions (in chars).
   const trackX: number[] = [];
   let x = GUTTER_CHARS;
-  for (const t of pat.tracks) {
+  for (const t of grid.tracks) {
     trackX.push(x);
     x += trackChars(t.noteColumns);
   }
 
   let flatBase = 0;
-  const flatStart = pat.tracks.map((t) => {
+  const flatStart = grid.tracks.map((t) => {
     const b = flatBase;
     flatBase += t.noteColumns;
     return b;
@@ -251,7 +264,7 @@ function drawPattern(
 
   for (let r = 0; r < rows; r++) {
     const line = first + r;
-    if (line < 0 || line >= pat.lines) continue;
+    if (line < 0 || line >= grid.scene.lines) continue;
     const y = r * LH;
     const cy = y + LH / 2 + 1;
     // Row background: bars, beats, cursor and play rows.
@@ -265,8 +278,10 @@ function drawPattern(
     ctx.fillStyle = line % lpb === 0 ? theme.gutterBeat : theme.gutter;
     ctx.fillText(hex(line, 2).padStart(3, ' '), 2, cy);
 
-    pat.tracks.forEach((t, ti) => {
+    grid.tracks.forEach((t, ti) => {
       const row = t.cells[line] ?? [];
+      // A line that repeats a shorter clip is drawn dimmed: editing it changes the clip line it repeats.
+      ctx.globalAlpha = isRepeat(t, line) ? 0.45 : 1;
       for (let c = 0; c < t.noteColumns; c++) {
         const cx = (trackX[ti] + c * COL_CHARS) * cw;
         const fc = flatStart[ti] + c;
@@ -274,25 +289,26 @@ function drawPattern(
           ctx.fillStyle = theme.selection;
           ctx.fillRect(cx - 2, y, (COL_CHARS - 0.5) * cw, LH);
         }
-        const mark = marks.get(`${pat.id}:${ti}:${line}:${c}`);
+        const mark = marks.get(`${grid.scene.id}:${ti}:${line}:${c}`);
         if (mark) {
           ctx.fillStyle = mark === 'error' ? theme.error : theme.warn;
           ctx.fillRect(cx - 2, y + 1, 3 * cw + 4, LH - 2);
         }
         drawCell(ctx, cx, cy, cw, row[c] ?? null);
       }
+      ctx.globalAlpha = 1;
       // Track separator.
       ctx.fillStyle = theme.separator;
       ctx.fillRect((trackX[ti] + trackChars(t.noteColumns)) * cw - cw / 2, y, 1, LH);
     });
   }
 
-  const trackEnd = pat.tracks.map((t, i) => trackX[i] + trackChars(t.noteColumns));
-  drawAnnotations(ctx, { pat, first, rows, cw, trackX, trackEnd, carried });
+  const trackEnd = grid.tracks.map((t, i) => trackX[i] + trackChars(t.noteColumns));
+  drawAnnotations(ctx, { grid, first, rows, cw, trackX, trackEnd, carried });
 
   // Cursor box.
   const cr = ui.cursor.line - first;
-  if (cr >= 0 && cr < rows && pat.tracks[ui.cursor.track]) {
+  if (cr >= 0 && cr < rows && grid.tracks[ui.cursor.track]) {
     const cx = (trackX[ui.cursor.track] + ui.cursor.column * COL_CHARS + FIELD_X[ui.cursor.field]) * cw;
     ctx.strokeStyle = theme.cursorBox;
     ctx.lineWidth = 1.5;
@@ -382,8 +398,8 @@ function onKeyDown(e: React.KeyboardEvent) {
       setCursor({ ...s.ui.cursor, line: 0 }, e.shiftKey);
       return handled();
     case 'End': {
-      const pat = s.project.patterns.find((p) => p.id === s.ui.currentPatternId);
-      setCursor({ ...s.ui.cursor, line: (pat?.lines ?? 1) - 1 }, e.shiftKey);
+      const scene = s.project.scenes.find((p) => p.id === s.ui.currentSceneId);
+      setCursor({ ...s.ui.cursor, line: (scene?.lines ?? 1) - 1 }, e.shiftKey);
       return handled();
     }
     case 'Tab':
@@ -393,7 +409,7 @@ function onKeyDown(e: React.KeyboardEvent) {
       store.setUi({ editMode: !s.ui.editMode, selection: null });
       return handled();
     case 'Space':
-      if (e.shiftKey) void playPattern(0);
+      if (e.shiftKey) void playScene(0);
       else togglePlay();
       return handled();
     case 'Enter':
@@ -447,29 +463,24 @@ function onKeyUp(e: React.KeyboardEvent) {
 
 // ------------------------------------------------------------------ header bars
 
-function TrackHeader({ pattern, index, width, active }: { pattern: Pattern; index: number; width: number; active: boolean }) {
+function TrackHeader({ grid, index, width, active }: { grid: SceneGrid; index: number; width: number; active: boolean }) {
   const devices = useStore((s) => s.project.devices);
-  const t = pattern.tracks[index];
-  const setTrack = (fn: (pat: Pattern) => Pattern) => store.update((p) => updatePattern(p, pattern.id, fn));
-  const setColumns = (n: number) =>
-    setTrack((pat) => {
-      const next = clonePatternCells(pat);
-      const tr = next.tracks[index];
-      tr.noteColumns = Math.max(1, Math.min(8, n));
-      tr.cells = tr.cells.map((row) => Array.from({ length: tr.noteColumns }, (_, c) => row[c] ?? null));
-      return next;
-    });
-  const dev = devices.find((d) => d.id === t.deviceId);
+  const t = grid.tracks[index];
+  const sceneId = grid.scene.id;
+  const dev = devices.find((d) => d.id === t.track.deviceId);
+  const clipTitle = t.clip
+    ? `Clip "${t.clip.name}", ${t.clip.lines} lines${t.clip.lines < grid.scene.lines ? ' (loops in this scene)' : ''}${t.uses > 1 ? `, linked: plays in ${t.uses} scenes` : ''}`
+    : 'No clip: type a note to start one';
   return (
-    <div className={`track-header${active ? ' active' : ''}`} style={{ width }} onMouseDown={() => t.deviceId && store.setUi({ selectedDeviceId: t.deviceId })}>
+    <div className={`track-header${active ? ' active' : ''}`} style={{ width }} onMouseDown={() => t.track.deviceId && store.setUi({ selectedDeviceId: t.track.deviceId })}>
       <div className="th-row">
-        <span className="th-num">{index + 1}</span>
+        <span className="th-num" title={t.track.name}>
+          {index + 1}
+        </span>
         <select
-          value={t.deviceId ?? ''}
-          title="Device played by this track"
-          onChange={(e) =>
-            setTrack((pat) => ({ ...pat, tracks: pat.tracks.map((x, i) => (i === index ? { ...x, deviceId: e.target.value || null } : x)) }))
-          }
+          value={t.track.deviceId ?? ''}
+          title={`Device played by this track in the whole song${dev ? ` (${dev.mode})` : ''}`}
+          onChange={(e) => store.update((p) => setTrackDevice(p, index, e.target.value || null))}
         >
           <option value="">(no device)</option>
           {devices.map((d) => (
@@ -480,61 +491,73 @@ function TrackHeader({ pattern, index, width, active }: { pattern: Pattern; inde
         </select>
       </div>
       <div className="th-row">
-        <span className="th-mode">{dev ? dev.mode : ''}</span>
-        <button title="Fewer note columns" onClick={() => setColumns(t.noteColumns - 1)}>
+        <span className={`th-clip${t.clip ? '' : ' none'}`} title={clipTitle}>
+          {t.clip ? t.clip.name || '(clip)' : '(no clip)'}
+        </span>
+        {t.uses > 1 && (
+          <button
+            className="th-linked"
+            title={`Linked: this clip plays in ${t.uses} scenes, and edits change all of them. Click to give this scene its own copy.`}
+            onClick={() => store.update((p) => makeClipUnique(p, sceneId, index))}
+          >
+            ⛓{t.uses}
+          </button>
+        )}
+        <button title="Fewer note columns" onClick={() => store.update((p) => setClipColumns(p, sceneId, index, t.noteColumns - 1))}>
           −
         </button>
         <span title="Note columns">{t.noteColumns}</span>
-        <button title="More note columns (chords)" onClick={() => setColumns(t.noteColumns + 1)}>
+        <button title="More note columns (chords)" onClick={() => store.update((p) => setClipColumns(p, sceneId, index, t.noteColumns + 1))}>
           +
         </button>
         <button
-          title="Delete track"
+          title="Delete this track from the whole song (undo with Ctrl+Z)"
           className="danger"
-          onClick={() => {
-            if (pattern.tracks.length > 1) setTrack((pat) => commentsAfterTrackDelete({ ...pat, tracks: pat.tracks.filter((_, i) => i !== index) }, index));
-          }}
+          onClick={() => store.update((p) => removeTrack(p, index))}
         >
           ×
         </button>
       </div>
-      <TrackMixRow pattern={pattern} index={index} />
+      <TrackMixRow grid={grid} index={index} />
     </div>
   );
 }
 
-/** Static track mix of this pattern; the effects M, K and X change it until the pattern ends. */
-function TrackMixRow({ pattern, index }: { pattern: Pattern; index: number }) {
-  const t = pattern.tracks[index];
-  const set = (patch: Partial<Track>, key: string) =>
-    store.update(
-      (p) => updatePattern(p, pattern.id, (pat) => ({ ...pat, tracks: pat.tracks.map((x, i) => (i === index ? { ...x, ...patch } : x)) })),
-      `tmix:${key}:${pattern.id}:${index}`,
-    );
+/**
+ * What the track starts this scene with. A value that differs from the track's own is stored in
+ * the scene's slot and shown highlighted; the effects M, K and X change it until the scene ends.
+ */
+function TrackMixRow({ grid, index }: { grid: SceneGrid; index: number }) {
+  const t = grid.tracks[index];
+  const sceneId = grid.scene.id;
+  const set = (patch: { volume?: number; pan?: number; transpose?: number }, key: string) =>
+    store.update((p) => setSlotMix(p, sceneId, index, patch), `tmix:${key}:${sceneId}:${index}`);
+  const own = (k: 'volume' | 'pan' | 'transpose') => (t.slot?.[k] !== undefined ? 'override' : '');
   return (
     <div className="th-row th-mix">
-      <label title="Track volume (0-127), multiplied into every note. M and K change it until the pattern ends.">
+      <label className={own('volume')} title={`Volume this scene starts the track with (0-127), multiplied into every note. The track's own is ${t.track.volume}. M and K change it until the scene ends.`}>
         V<NumberInput value={t.volume} min={0} max={127} onChange={(v) => set({ volume: v }, 'vol')} width={34} />
       </label>
-      <label title="Track pan (-64..63), added to every note's pan. X changes it until the pattern ends.">
+      <label className={own('pan')} title={`Pan this scene starts the track with (-64..63), added to every note's pan. The track's own is ${t.track.pan}. X changes it until the scene ends.`}>
         P<NumberInput value={t.pan} min={-64} max={63} onChange={(v) => set({ pan: v }, 'pan')} width={34} />
       </label>
-      <label title="Transpose in semitones, added to every note before the zone is chosen.">
+      <label className={own('transpose')} title="Transpose in this scene, in semitones, added to every note before the zone is chosen.">
         T<NumberInput value={t.transpose} min={-48} max={48} onChange={(v) => set({ transpose: v }, 'tr')} width={30} />
       </label>
     </div>
   );
 }
 
-function PatternBar({ pattern }: { pattern: Pattern }) {
-  const patterns = useStore((s) => s.project.patterns);
+function SceneBar({ grid }: { grid: SceneGrid }) {
+  const scenes = useStore((s) => s.project.scenes);
   const ui = useStore((s) => s.ui);
+  const scene = grid.scene;
   return (
     <div className="pattern-bar">
       <label>
-        Pattern
-        <select value={pattern.id} onChange={(e) => store.setUi({ currentPatternId: e.target.value, orderIndex: store.getState().project.order.indexOf(e.target.value) })}>
-          {patterns.map((p) => (
+        Scene
+        <select value={scene.id} onChange={(e) => store.setUi({ currentSceneId: e.target.value, orderIndex: store.getState().project.order.indexOf(e.target.value) })}>
+          {scenes.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -543,52 +566,27 @@ function PatternBar({ pattern }: { pattern: Pattern }) {
       </label>
       <input
         className="name"
-        value={pattern.name}
-        onChange={(e) => store.update((p) => updatePattern(p, pattern.id, (pat) => ({ ...pat, name: e.target.value })), `pname:${pattern.id}`)}
+        value={scene.name}
+        onChange={(e) => store.update((p) => updateScene(p, scene.id, (s) => ({ ...s, name: e.target.value })), `sname:${scene.id}`)}
       />
-      <label>
+      <label title="Scene length. Clips that fill the scene and play nowhere else follow it; shorter or linked clips loop or are cut.">
         Lines
         <input
           type="number"
           min={1}
           max={256}
-          value={pattern.lines}
-          onChange={(e) => {
-            const lines = Math.max(1, Math.min(256, Number(e.target.value) || 1));
-            store.update(
-              (p) =>
-                updatePattern(p, pattern.id, (pat) =>
-                  dropAnnotationsPast(
-                    {
-                      ...pat,
-                      lines,
-                      tracks: pat.tracks.map((t) => ({
-                        ...t,
-                        cells: Array.from({ length: lines }, (_, l) => t.cells[l] ?? Array.from({ length: t.noteColumns }, () => null)),
-                      })),
-                    },
-                    lines,
-                  ),
-                ),
-              `plines:${pattern.id}`,
-            );
-          }}
+          value={scene.lines}
+          onChange={(e) => store.update((p) => setSceneLines(p, scene.id, Number(e.target.value) || 1), `slines:${scene.id}`)}
         />
       </label>
-      <button
-        onClick={() =>
-          store.update((p) =>
-            updatePattern(p, pattern.id, (pat) => ({ ...pat, tracks: [...pat.tracks, newTrack(ui.selectedDeviceId, 1, pat.lines)] })),
-          )
-        }
-      >
+      <button title="Add a track to the song, playing the selected device" onClick={() => store.update((p) => addTrack(p, ui.selectedDeviceId))}>
         + Track
       </button>
-      <KeyPicker pattern={pattern} />
+      <KeyPicker grid={grid} />
       <span className="cursor-info">
-        <CursorComment pattern={pattern} />
-        <FxHelp pattern={pattern} />
-        <NoteInfo pattern={pattern} />
+        <CursorComment grid={grid} />
+        <FxHelp grid={grid} />
+        <NoteInfo grid={grid} />
       </span>
       <span className="hint">
         {ui.editMode ? 'EDIT' : 'play'} · oct {ui.octave} · step {ui.editStep}
@@ -598,10 +596,10 @@ function PatternBar({ pattern }: { pattern: Pattern }) {
 }
 
 /** Name and meaning of the effect under the cursor, or the effect letters on an empty effect field. */
-function FxHelp({ pattern }: { pattern: Pattern }) {
+function FxHelp({ grid }: { grid: SceneGrid }) {
   const cursor = useStore((s) => s.ui.cursor);
   const fxf = fxField(cursor.field);
   if (!fxf) return null;
-  const fx = pattern.tracks[cursor.track]?.cells[cursor.line]?.[cursor.column]?.fx?.[fxf.index];
+  const fx = grid.tracks[cursor.track]?.cells[cursor.line]?.[cursor.column]?.fx?.[fxf.index];
   return <span className="fx-help">{fx ? fxHelpText(fx.type) : FX_LETTER_SUMMARY}</span>;
 }

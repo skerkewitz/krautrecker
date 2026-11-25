@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { newPattern, newTrack } from '../model/defaults';
 import type { Cell, Effect, EffectType, Project } from '../model/types';
 import { compileSong } from './compile';
-import { device, fixture } from './fixtures';
+import { addScene, device, fixture } from './fixtures';
 import { FxMemory } from './fxMemory';
 import type { VoiceEvent } from './ir';
 
 type CellSpec = [number, number, Cell];
 
-/** A poly track over two 8-line patterns played in order; `b` holds the second pattern's cells. */
+/** A poly track over two 8-line scenes played in order; `b` holds the second scene's cells. */
 function song(a: CellSpec[], b: CellSpec[] = [], columns = 1): Project {
   return fixture(
     [{ device: device('p', 'poly', { maxVoices: 8 }), columns, cells: a }],
     (p) => {
-      const second = newPattern('Q', 8, [newTrack('p', columns, 8)], 'pat_2');
-      for (const [line, col, cell] of b) second.tracks[0].cells[line][col] = cell;
-      p.patterns.push(second);
-      p.order = ['pat_1', 'pat_2'];
+      addScene(p, 'scn_2', 8, [{ track: 0, cells: b, columns }]);
+      p.order = ['scn_1', 'scn_2'];
     },
     8,
   );
@@ -44,7 +41,7 @@ describe('effect memory resolves 00 to the last non-zero value', () => {
   ];
 
   for (const c of cases) {
-    it(`${c.type}: within a pattern`, () => {
+    it(`${c.type}: within a scene`, () => {
       const first: Cell = { ...(c.target ?? {}), ...fx(c.type, c.value) };
       const remembered = song([[0, 0, c.start], [1, 0, first], [2, 0, fx(c.type, 0)], [3, 0, fx(c.type, 0)]]);
       const written = song([[0, 0, c.start], [1, 0, first], [2, 0, fx(c.type, c.value)], [3, 0, fx(c.type, c.value)]]);
@@ -53,7 +50,7 @@ describe('effect memory resolves 00 to the last non-zero value', () => {
       expect(events(remembered)).not.toEqual(events(absent));
     });
 
-    it(`${c.type}: across patterns in song order`, () => {
+    it(`${c.type}: across scenes in song order`, () => {
       const first: Cell = { ...(c.target ?? {}), ...fx(c.type, c.value) };
       const remembered = song([[0, 0, c.start], [7, 0, first]], [[0, 0, fx(c.type, 0)]]);
       const written = song([[0, 0, c.start], [7, 0, first]], [[0, 0, fx(c.type, c.value)]]);

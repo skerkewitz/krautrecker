@@ -5,8 +5,8 @@ import { startMidi } from '../midi/midi';
 import { auditionOff, auditionOn, stop, syncEngine, togglePlay } from './actions';
 import { IRView } from './IRView';
 import { saveLayout } from './layout';
-import { enterNote } from './patternEdit';
-import { PatternEditor } from './PatternEditor';
+import { enterNote } from './trackerEdit';
+import { SceneEditor } from './SceneEditor';
 import { Field, setLayout, store, useStore } from './store';
 import { Toolbar } from './Toolbar';
 import { ActivityBar, BottomPanel, LeftSidebar, Sash, StatusBar } from './Workbench';
@@ -21,7 +21,7 @@ export function App() {
   const message = useStore((s) => s.ui.message);
 
   useEffect(() => {
-    // Global shortcuts that work outside the pattern editor too.
+    // Global shortcuts that work outside the tracker too.
     const onKey = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey;
       // Layout toggles work everywhere, as in VS Code.
@@ -49,16 +49,16 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
 
-    // Playback position from the worklet; with "follow" the editor tracks the playing pattern.
+    // Playback position from the worklet; with "follow" the editor tracks the playing scene.
     const offPos = engine.onPosition((p) => {
       const s = store.getState();
       const patch: Parameters<typeof store.setUi>[0] = { playTick: p.tick, levels: p.levels };
       if (!p.playing && s.ui.playing) patch.playing = false;
       if (p.playing && s.ui.playing && s.ui.follow && s.ui.playMode === 'song') {
         const info = store.songIR().lines[Math.floor(p.tick / s.project.timing.ticksPerLine)];
-        if (info && (info.orderIndex !== s.ui.orderIndex || info.patternId !== s.ui.currentPatternId)) {
+        if (info && (info.orderIndex !== s.ui.orderIndex || info.sceneId !== s.ui.currentSceneId)) {
           patch.orderIndex = info.orderIndex;
-          patch.currentPatternId = info.patternId;
+          patch.currentSceneId = info.sceneId;
         }
       }
       store.setUi(patch);
@@ -121,7 +121,7 @@ export function App() {
         )}
         <div className="editor-column">
           <section className="editor-area">
-            <PatternEditor />
+            <SceneEditor />
           </section>
           {layout.bottomOpen && (
             <>

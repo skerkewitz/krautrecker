@@ -143,13 +143,13 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+A', 'Select the whole track'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Space', 'Play song / stop'],
-  ['Shift+Space', 'Play pattern (looped)'],
+  ['Shift+Space', 'Play scene (looped)'],
   ['Enter', 'Play from the cursor'],
   ['Ctrl+B / Ctrl+J / Ctrl+Alt+B', 'Toggle left sidebar / panel / IR view'],
   ['Ctrl+K, double-click the chord lane', 'Chord marker at the cursor line (Enter saves, empty removes)'],
   ['Ctrl+M / Ctrl+Alt+M', 'Comment on the cursor cell / on the whole line (empty removes)'],
   ['U D P V T A L C R G N', 'Note effects: slide up/down, porta, vibrato, tremolo, volume/pan slide, cut, retrigger, GAIN, noise'],
-  ['M K X', 'Track effects: volume, volume slide, pan (until the pattern ends)'],
+  ['M K X', 'Track effects: volume, volume slide, pan (until the scene ends)'],
   ['F W H E Y B Z', 'Global effects: tempo, main volume (slide), echo volume (slide), echo feedback, echo write'],
   ['00 after U D P V T A L R K H Y', 'Repeat the last value of that effect in the column (V, T: per digit)'],
 ];
@@ -215,7 +215,7 @@ export function BottomPanel() {
   const tab = useStore((s) => s.ui.layout.bottomTab);
   const project = useStore((s) => s.project);
   const problems = useMemo(() => store.songIR().diagnostics.filter((d) => d.severity !== 'info').length, [project]);
-  const comments = project.patterns.reduce((n, p) => n + p.comments.length, 0);
+  const comments = project.scenes.reduce((n, p) => n + p.comments.length, 0);
   return (
     <section className="bottom-panel">
       <div className="panel-tabs">

@@ -1,11 +1,11 @@
 import { buildSample, type BuiltSample } from '../brr/sampleBuild';
 import { VoiceAllocator } from '../compiler/allocate';
 import { ChipVoices, markPitchModPairs, pitchModRank } from '../compiler/chip';
-import { TrackProcessor, type ExpandContext, type LogicalNote, type SongPattern } from '../compiler/expand';
+import { TrackProcessor, type ExpandContext, type LogicalNote, type SceneTrack, type SongScene } from '../compiler/expand';
 import { selectZone } from '../compiler/instrument';
 import { VOICE_COUNT } from '../compiler/ir';
-import { TRACK_DEFAULTS } from '../model/defaults';
-import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing, type Track } from '../model/types';
+import { newScene, newTrack, TRACK_DEFAULTS } from '../model/defaults';
+import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing } from '../model/types';
 import type { SDsp } from './sdsp';
 import { applyVoiceEvent } from './sequencer';
 import { DSP_RATE } from './tables';
@@ -18,7 +18,7 @@ import { DSP_RATE } from './tables';
  * exactly as in compiled playback. The player runs in the AudioWorklet at the song's tick rate and
  * drives its own S-DSP, so live notes never disturb the song's voices.
  *
- * Keys become the same column entries a pattern would contain. Two keyboard conventions are added
+ * Keys become the same column entries a clip would contain. Two keyboard conventions are added
  * on top, because a held key is not a tracker cell: in mono and legato mode, releasing the sounding
  * key falls back to the most recent key still held; and one-shot drum samples ignore key release.
  */
@@ -200,22 +200,22 @@ export class LivePlayer {
     if (!this.ctx || !device) return null;
     const track = this.nextTrack++;
     const proc = new TrackProcessor(this.ctx, track);
-    proc.enterPattern(this.liveSong(track, deviceId));
+    proc.enterScene(this.liveSong(track, deviceId));
     const lt: LiveTrack = { proc, track, deviceId, mode: device.mode, held: [], columns: Array.from({ length: COLUMNS }, () => null) };
     this.tracks.set(deviceId, lt);
     return lt;
   }
 
-  /** A one-track pseudo pattern, so the processor's source references stay well-formed. */
-  private liveSong(track: number, deviceId: string | null): SongPattern {
-    const tracks: Track[] = [];
-    tracks[track] = { deviceId, noteColumns: COLUMNS, ...TRACK_DEFAULTS, cells: [] };
-    return { orderIndex: -1, pattern: { id: 'live', name: 'Live', lines: 1, tracks, key: null, chords: [], comments: [] }, startTick: this.tick };
+  /** A one-track pseudo scene, so the processor's source references stay well-formed. */
+  private liveSong(track: number, deviceId: string | null): SongScene {
+    const tracks: SceneTrack[] = [];
+    tracks[track] = { track: newTrack('Live', deviceId, 'live'), deviceId, mix: { ...TRACK_DEFAULTS, transpose: 0 }, clip: null, noteColumns: COLUMNS, cells: [] };
+    return { orderIndex: -1, scene: newScene('Live', 1, [], 'live'), tracks, startTick: this.tick };
   }
 
   /** Ends a track's notes (key-off) and forgets the track. */
   private release(lt: LiveTrack): void {
-    lt.proc.enterPattern(this.liveSong(lt.track, null));
+    lt.proc.enterScene(this.liveSong(lt.track, null));
     this.tracks.delete(lt.deviceId);
     this.pending = this.pending.filter((p) => p.lt !== lt);
   }

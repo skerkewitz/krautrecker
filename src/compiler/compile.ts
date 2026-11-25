@@ -1,15 +1,15 @@
 import { buildSample, type BuiltSample } from '../brr/sampleBuild';
 import { DSP_RATE } from '../dsp/tables';
-import type { Pattern, PatternId, Project } from '../model/types';
+import type { Project, SceneId } from '../model/types';
 import { allocateVoices, describeNote } from './allocate';
 import { runChecks } from './checks';
-import { expandTrack, type ExpandContext, type SongPattern } from './expand';
+import { expandTrack, songScenes, type ExpandContext, type SongScene } from './expand';
 import { isAutoGlobal, resolveGlobalFx, type GlobalFxCommand } from './globalFx';
 import { ARAM_CAPACITY, VOICE_COUNT, type AramEstimate, type Diagnostic, type IR, type LineInfo } from './ir';
 
 export interface CompileOptions {
-  /** Compile this arrangement instead of the project's order list (e.g. a single pattern). */
-  order?: PatternId[];
+  /** Compile this arrangement instead of the project's order list (e.g. a single scene). */
+  order?: SceneId[];
 }
 
 /** Bytes per song event in the song-data estimate (command byte + ~2 argument bytes). */
@@ -41,18 +41,13 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   });
 
   // Arrangement.
-  const patterns = new Map(project.patterns.map((p) => [p.id, p]));
-  const song: SongPattern[] = [];
+  const song = songScenes(project, tpl, options.order);
   const lines: LineInfo[] = [];
-  let tick = 0;
-  (options.order ?? project.order).forEach((id, orderIndex) => {
-    const pattern: Pattern | undefined = patterns.get(id);
-    if (!pattern) return;
-    song.push({ orderIndex, pattern, startTick: tick });
-    for (let l = 0; l < pattern.lines; l++) lines.push({ orderIndex, patternId: id, line: l, tick: tick + l * tpl });
-    tick += pattern.lines * tpl;
-  });
-  const totalTicks = tick;
+  for (const ss of song) {
+    for (let l = 0; l < ss.scene.lines; l++) lines.push({ orderIndex: ss.orderIndex, sceneId: ss.scene.id, line: l, tick: ss.startTick + l * tpl });
+  }
+  const last = song[song.length - 1];
+  const totalTicks = last ? last.startTick + last.scene.lines * tpl : 0;
   const loopTick = options.order ? 0 : loopTickFor(project, song);
 
   // Stage 1 + 2: device logic per track.
@@ -72,8 +67,7 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
     diagKeys: new Set(),
     nextId: 0,
   };
-  const trackCount = song.reduce((m, sp) => Math.max(m, sp.pattern.tracks.length), 0);
-  for (let t = 0; t < trackCount; t++) expandTrack(ctx, t, song);
+  for (let t = 0; t < project.tracks.length; t++) expandTrack(ctx, t, song);
   ctx.globalEvents.push(...resolveGlobalFx(globalFx, tpl, timing, hardware));
 
   // Stage 3: voices. Reserved SFX voices are taken from the top (7, 6, ...).
@@ -152,10 +146,10 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
 
 /**
  * The tick where the song continues after its end: the start of the order entry at
- * `loopOrderIndex`. Invalid values are clamped into the order list; if that entry's pattern is
+ * `loopOrderIndex`. Invalid values are clamped into the order list; if that entry's scene is
  * missing, the next entry that exists is used, and with none the whole song loops.
  */
-function loopTickFor(project: Project, song: SongPattern[]): number {
+function loopTickFor(project: Project, song: SongScene[]): number {
   const raw = Math.round(project.loopOrderIndex);
   const index = Number.isFinite(raw) ? Math.max(0, Math.min(project.order.length - 1, raw)) : 0;
   return song.find((sp) => sp.orderIndex >= index)?.startTick ?? 0;
