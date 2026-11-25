@@ -6,8 +6,11 @@
 
 export type LeftView = 'devices' | 'samples' | 'song' | 'hardware';
 export type BottomTab = 'voices' | 'aram' | 'diagnostics' | 'comments';
+/** What the editor area shows: the scene grid, the song timeline, or the tracker. */
+export type MainView = 'scenes' | 'song' | 'tracker';
 
 export interface Layout {
+  mainView: MainView;
   leftView: LeftView;
   leftOpen: boolean;
   rightOpen: boolean;
@@ -19,6 +22,7 @@ export interface Layout {
 }
 
 export const DEFAULT_LAYOUT: Layout = {
+  mainView: 'tracker',
   leftView: 'devices',
   leftOpen: true,
   rightOpen: true,

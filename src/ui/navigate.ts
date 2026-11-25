@@ -1,0 +1,26 @@
+import { focusTrackerGrid } from './annotationEditor';
+import { setLayout, store } from './store';
+
+/**
+ * Moving between the views. The selection the scene grid and the song view show is the tracker's
+ * own position: the current scene, the order entry and the cursor track. So whatever is selected
+ * in one view is where the others open.
+ */
+
+/** Selects a scene (and the order entry playing it) and, optionally, a track. */
+export function selectSlot(sceneId: string, track?: number, orderIndex?: number): void {
+  const s = store.getState();
+  const order = s.project.order;
+  const keep = s.ui.orderIndex >= 0 && order[s.ui.orderIndex] === sceneId;
+  const index = orderIndex ?? (keep ? s.ui.orderIndex : order.indexOf(sceneId));
+  const cursor = track === undefined || track === s.ui.cursor.track ? s.ui.cursor : { ...s.ui.cursor, track, column: 0, field: 0 };
+  store.setUi({ currentSceneId: sceneId, orderIndex: index, cursor, selection: null });
+}
+
+/** Opens a scene (and a track) in the tracker and gives it the keyboard. */
+export function openInTracker(sceneId: string, track?: number, orderIndex?: number): void {
+  selectSlot(sceneId, track, orderIndex);
+  setLayout({ mainView: 'tracker' });
+  // The tracker canvas mounts with the next render.
+  setTimeout(focusTrackerGrid, 0);
+}

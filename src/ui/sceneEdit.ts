@@ -232,6 +232,85 @@ export function makeClipUnique(p: Project, sceneId: SceneId, track: number): Pro
   return updateScene({ ...p, clips: [...p.clips, copy] }, sceneId, (s) => withSlot(s, t.id, (slot) => ({ ...slot, clipId: copy.id })));
 }
 
+// ------------------------------------------------------------------ clips in slots
+
+/** The clips of a track, in project order: what a slot of that track can play. */
+export function clipsOfTrack(p: Project, trackId: TrackId): Clip[] {
+  return p.clips.filter((c) => c.trackId === trackId);
+}
+
+/**
+ * Plays an existing clip of the track in this scene (linked: the same clip as everywhere else it
+ * plays), or no clip for null. Slot mix values stay. A clip of another track is refused.
+ */
+export function assignClip(p: Project, sceneId: SceneId, track: number, clipId: string | null): Project {
+  const t = p.tracks[track];
+  if (!t) return p;
+  if (clipId !== null && !p.clips.some((c) => c.id === clipId && c.trackId === t.id)) return p;
+  const scene = sceneOf(p, sceneId);
+  if (!scene || (slotFor(scene, t.id)?.clipId ?? null) === clipId) return p;
+  return updateScene(p, sceneId, (s) => withSlot(s, t.id, (slot) => ({ ...slot, clipId })));
+}
+
+/** Plays a new empty clip in this scene, as long as the scene unless `lines` says otherwise. */
+export function newClipInSlot(p: Project, sceneId: SceneId, track: number, lines?: number): Project {
+  const scene = sceneOf(p, sceneId);
+  const t = p.tracks[track];
+  if (!scene || !t) return p;
+  const clip = newClip(t.id, scene.name, lines ?? scene.lines);
+  return assignClip({ ...p, clips: [...p.clips, clip] }, sceneId, track, clip.id);
+}
+
+/** Plays a copy of a clip in this scene; the copy belongs to the target track, which may differ from the original's. */
+export function copyClipToSlot(p: Project, sceneId: SceneId, track: number, clipId: string): Project {
+  const src = p.clips.find((c) => c.id === clipId);
+  const t = p.tracks[track];
+  if (!src || !t || !sceneOf(p, sceneId)) return p;
+  const copy: Clip = { ...structuredClone(src), id: newId('clp'), trackId: t.id, name: `${src.name} copy` };
+  return assignClip({ ...p, clips: [...p.clips, copy] }, sceneId, track, copy.id);
+}
+
+/**
+ * Drag and drop of a clip onto a slot: on the clip's own track it links the clip, unless `copy`
+ * asks for a copy; on another track it always copies, since a clip plays one track's device.
+ */
+export function dropClip(p: Project, clipId: string, sceneId: SceneId, track: number, copy: boolean): Project {
+  const clip = p.clips.find((c) => c.id === clipId);
+  if (!clip || !p.tracks[track]) return p;
+  return !copy && clip.trackId === p.tracks[track].id ? assignClip(p, sceneId, track, clipId) : copyClipToSlot(p, sceneId, track, clipId);
+}
+
+/** Sets a clip's length; lines added at the end are empty, lines past the new end are dropped. */
+export function setClipLines(p: Project, clipId: string, lines: number): Project {
+  const n = Math.max(1, Math.min(256, Math.round(lines)));
+  const clip = p.clips.find((c) => c.id === clipId);
+  if (!clip || clip.lines === n) return p;
+  return updateClip(p, clipId, (c) => ({ ...c, lines: n, cells: Array.from({ length: n }, (_, l) => c.cells[l] ?? Array.from({ length: c.noteColumns }, () => null)) }));
+}
+
+export function renameClip(p: Project, clipId: string, name: string): Project {
+  return p.clips.some((c) => c.id === clipId && c.name !== name) ? updateClip(p, clipId, (c) => ({ ...c, name })) : p;
+}
+
+export function renameTrack(p: Project, track: number, name: string): Project {
+  const t = p.tracks[track];
+  if (!t || t.name === name) return p;
+  const tracks = p.tracks.slice();
+  tracks[track] = { ...t, name };
+  return { ...p, tracks };
+}
+
+/** Clips no scene plays. */
+export function unusedClips(p: Project): Clip[] {
+  const uses = clipUses(p);
+  return p.clips.filter((c) => (uses.get(c.id) ?? 0) === 0);
+}
+
+/** Deletes a clip that no scene plays (a clip in use is kept). */
+export function deleteUnusedClip(p: Project, clipId: string): Project {
+  return (clipUses(p).get(clipId) ?? 0) === 0 ? { ...p, clips: p.clips.filter((c) => c.id !== clipId) } : p;
+}
+
 // ------------------------------------------------------------------ mix and devices
 
 /**

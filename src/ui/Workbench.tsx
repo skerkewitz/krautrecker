@@ -144,6 +144,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Space', 'Play song / stop'],
   ['Shift+Space', 'Play scene (looped)'],
+  ['Alt+1 / 2 / 3', 'Scene grid / song / tracker'],
   ['Enter', 'Play from the cursor'],
   ['Ctrl+B / Ctrl+J / Ctrl+Alt+B', 'Toggle left sidebar / panel / IR view'],
   ['Ctrl+K, double-click the chord lane', 'Chord marker at the cursor line (Enter saves, empty removes)'],

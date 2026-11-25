@@ -54,8 +54,22 @@ header becomes the track's mix, and differing headers become slot overrides. The
 Two rare cases differ: a pattern with fewer tracks, or with no device on a track, used to cut the notes
 still ringing on that track from the pattern before; now they ring on.
 
-This is the first step of three. The tracker still edits one scene at a time; a scene grid, a song view
-and a piano roll with effect lanes follow on the same model.
+## Three views share one selection
+
+The editor area switches between three views of the same song. The scene grid shows tracks down and
+scenes across, one clip per cell, as Maschine does; it is where clips are linked (drag a clip onto a cell
+of its track), copied, emptied and resized. The song view lays the order list out as a timeline, with
+every clip block and its dashed repeats, the chords, keys, loop and tempo; it is for seeing and
+rearranging the whole song. The tracker edits the cells of one scene.
+
+None of the views keeps a selection of its own. What is selected is always the tracker's position:
+the current scene, the order entry and the cursor track. Clicking a cell in the grid or a block in the
+song view moves that position, so the device list follows, and opening the tracker lands exactly
+there. Previews are drawn from the written cells (`src/ui/clipNotes.ts`), not from the IR, so they show
+what the composer wrote; the song view's tempo lane is the exception, because tempo comes from effects
+and only the compiler knows where they land.
+
+A piano roll with effect lanes is the next step and will be a fourth view over the same clips.
 
 ## The compiler runs in three stages
 

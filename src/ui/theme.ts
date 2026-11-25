@@ -54,3 +54,13 @@ export function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: 
   ctx.textBaseline = 'middle';
   return ctx;
 }
+
+/**
+ * A colour per track position for the scene grid and the song view. Neighbours differ in hue and
+ * lightness, so they stay apart for colour-blind eyes too. Derived, never stored in the project.
+ */
+const TRACK_COLORS = ['#ff8f6b', '#ffd166', '#7ee08a', '#6ec8ff', '#c39bff', '#ff8fa3', '#9fb0c8', '#5fe0d0', '#e0c08a', '#b8c4d6'];
+
+export function trackColor(index: number): string {
+  return TRACK_COLORS[((index % TRACK_COLORS.length) + TRACK_COLORS.length) % TRACK_COLORS.length];
+}

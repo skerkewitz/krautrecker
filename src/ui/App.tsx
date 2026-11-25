@@ -4,9 +4,11 @@ import { saveAutosave } from '../io/autosave';
 import { startMidi } from '../midi/midi';
 import { auditionOff, auditionOn, stop, syncEngine, togglePlay } from './actions';
 import { IRView } from './IRView';
-import { saveLayout } from './layout';
+import { saveLayout, type MainView } from './layout';
 import { enterNote } from './trackerEdit';
 import { SceneEditor } from './SceneEditor';
+import { SceneGrid } from './SceneGrid';
+import { SongView } from './SongView';
 import { Field, setLayout, store, useStore } from './store';
 import { Toolbar } from './Toolbar';
 import { ActivityBar, BottomPanel, LeftSidebar, Sash, StatusBar } from './Workbench';
@@ -14,6 +16,26 @@ import './App.css';
 
 function isTextInput(el: EventTarget | null): boolean {
   return el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+}
+
+const VIEWS: { id: MainView; label: string; key: string }[] = [
+  { id: 'scenes', label: 'Scenes', key: 'Alt+1' },
+  { id: 'song', label: 'Song', key: 'Alt+2' },
+  { id: 'tracker', label: 'Tracker', key: 'Alt+3' },
+];
+const VIEW_KEYS: Record<string, MainView> = { Digit1: 'scenes', Digit2: 'song', Digit3: 'tracker' };
+
+/** Tabs above the editor area: the scene grid, the song timeline and the tracker. */
+function ViewTabs({ view }: { view: MainView }) {
+  return (
+    <div className="view-tabs" role="tablist" aria-label="Editor view">
+      {VIEWS.map((v) => (
+        <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'active' : ''} title={`${v.label} (${v.key})`} onClick={() => setLayout({ mainView: v.id })}>
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function App() {
@@ -27,6 +49,13 @@ export function App() {
       // Layout toggles work everywhere, as in VS Code.
       if (ctrl && e.code === 'KeyB') {
         setLayout((l) => (e.altKey ? { rightOpen: !l.rightOpen } : { leftOpen: !l.leftOpen }));
+        e.preventDefault();
+        return;
+      }
+      // Alt+1/2/3 switch the editor area between the scene grid, the song and the tracker.
+      const view = e.altKey && !ctrl ? VIEW_KEYS[e.code] : undefined;
+      if (view) {
+        setLayout({ mainView: view });
         e.preventDefault();
         return;
       }
@@ -86,7 +115,7 @@ export function App() {
       noteOn: (note, velocity) => {
         auditionOn(`midi:${note}`, note, velocity);
         const s = store.getState();
-        if (s.ui.editMode && s.ui.cursor.field === Field.Note) enterNote(note);
+        if (s.ui.editMode && s.ui.layout.mainView === 'tracker' && s.ui.cursor.field === Field.Note) enterNote(note);
       },
       noteOff: (note) => auditionOff(`midi:${note}`),
       status: (text) => store.setUi({ midiStatus: text }),
@@ -121,7 +150,8 @@ export function App() {
         )}
         <div className="editor-column">
           <section className="editor-area">
-            <SceneEditor />
+            <ViewTabs view={layout.mainView} />
+            {layout.mainView === 'scenes' ? <SceneGrid /> : layout.mainView === 'song' ? <SongView /> : <SceneEditor />}
           </section>
           {layout.bottomOpen && (
             <>

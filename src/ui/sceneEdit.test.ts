@@ -4,6 +4,16 @@ import { compileSong } from '../compiler/compile';
 import type { Project } from '../model/types';
 import {
   addTrack,
+  assignClip,
+  clipsOfTrack,
+  copyClipToSlot,
+  deleteUnusedClip,
+  dropClip,
+  newClipInSlot,
+  renameClip,
+  renameTrack,
+  setClipLines,
+  unusedClips,
   deleteLine,
   deleteScene,
   duplicateScene,
@@ -147,6 +157,53 @@ describe('mix, devices and tracks', () => {
     expect(p.clips.some((c) => c.trackId === 'trk_1')).toBe(false);
     expect(p.scenes.every((s) => s.slots.every((x) => x.trackId !== 'trk_1'))).toBe(true);
     expect(p.scenes[0].comments.map((c) => c.id)).toEqual(['b']);
+  });
+});
+
+describe('clips in slots', () => {
+  it('links an existing clip of the track into a slot, and refuses a clip of another track', () => {
+    const p = assignClip(song(), 'scn_2', 1, 'clp_2');
+    expect(slotOf(p, 1, 1).clipId).toBe('clp_2');
+    expect(sceneGrid(p, p.scenes[1]).tracks[1].uses).toBe(2);
+    expect(assignClip(song(), 'scn_2', 1, 'clp_1')).toEqual(song());
+  });
+
+  it('removes the clip from a slot but keeps its overrides and the clip itself', () => {
+    let p = setSlotMix(song(), 'scn_1', 1, { volume: 80 });
+    p = assignClip(p, 'scn_1', 1, null);
+    expect(slotOf(p, 1)).toEqual({ trackId: 'trk_2', clipId: null, volume: 80 });
+    expect(unusedClips(p).map((c) => c.id)).toEqual(['clp_2']);
+    expect(deleteUnusedClip(p, 'clp_2').clips.map((c) => c.id)).toEqual(['clp_1']);
+    expect(deleteUnusedClip(p, 'clp_1')).toBe(p);
+  });
+
+  it('starts a new empty clip or a copy in a slot', () => {
+    let p = newClipInSlot(song(), 'scn_1', 0);
+    expect([clipOf(p, 0).lines, clipOf(p, 0).cells.every((r) => !r[0])]).toEqual([16, true]);
+    expect(clipOf(p, 0, 1).id).toBe('clp_1');
+    p = copyClipToSlot(song(), 'scn_2', 1, 'clp_2');
+    expect(clipOf(p, 1, 1).cells[0][0]).toEqual({ note: 40 });
+    expect(clipOf(p, 1, 1).id).not.toBe('clp_2');
+  });
+
+  it('drops a clip: links on its own track, copies when asked or on another track', () => {
+    const linked = dropClip(song(), 'clp_2', 'scn_2', 1, false);
+    expect(slotOf(linked, 1, 1).clipId).toBe('clp_2');
+    const copied = dropClip(song(), 'clp_2', 'scn_2', 1, true);
+    expect(slotOf(copied, 1, 1).clipId).not.toBe('clp_2');
+    const across = dropClip(song(), 'clp_2', 'scn_2', 0, false);
+    expect(clipOf(across, 0, 1)).toMatchObject({ trackId: 'trk_1', cells: clipOf(song(), 1).cells });
+  });
+
+  it('resizes, renames and lists clips; renames tracks', () => {
+    let p = setClipLines(song(), 'clp_1', 6);
+    expect(clipOf(p, 0).cells.map((r) => r[0]?.note ?? null)).toEqual([36, null, 38, null, null, null]);
+    p = setClipLines(p, 'clp_1', 2);
+    expect(clipOf(p, 0).cells.length).toBe(2);
+    p = renameClip(p, 'clp_1', 'Beat');
+    expect(clipOf(p, 0).name).toBe('Beat');
+    expect(clipsOfTrack(p, 'trk_1').map((c) => c.id)).toEqual(['clp_1']);
+    expect(renameTrack(p, 0, 'Kit').tracks[0].name).toBe('Kit');
   });
 });
 
