@@ -130,7 +130,8 @@ clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ct
 ## Where to read next
 
 - [docs/KICKOFF.md](docs/KICKOFF.md): the product brief and the source of truth for scope.
-- [docs/design.md](docs/design.md): how the compiler, voice allocator and DSP model work, and why.
+- [docs/README.md](docs/README.md): how each part works and why, one document per topic (song model,
+  effects, compiler, DSP, views, piano roll and more).
 - [CLAUDE.md](CLAUDE.md): the rules every change must follow.
 
 ## License

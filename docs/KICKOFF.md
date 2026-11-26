@@ -1,5 +1,7 @@
 # Project Kickoff: SNES Web Tracker (working title)
 
+> The song structure in §4 (Pattern, Track) has been replaced by tracks, clips and scenes; see [song-model.md](song-model.md).
+
 ## 1. Vision
 
 A browser-based music tracker for composing SNES (Super Nintendo) music. It runs as a static website: no installation, anyone can open it and play.
