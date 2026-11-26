@@ -17,6 +17,12 @@ export function selectSlot(sceneId: string, track?: number, orderIndex?: number)
   store.setUi({ currentSceneId: sceneId, orderIndex: index, cursor, selection: null });
 }
 
+/** Opens the clip a track plays in a scene in the piano roll. */
+export function openInRoll(sceneId: string, track: number, orderIndex?: number): void {
+  selectSlot(sceneId, track, orderIndex);
+  setLayout({ mainView: 'roll' });
+}
+
 /** Opens a scene (and a track) in the tracker and gives it the keyboard. */
 export function openInTracker(sceneId: string, track?: number, orderIndex?: number): void {
   selectSlot(sceneId, track, orderIndex);

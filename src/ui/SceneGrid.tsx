@@ -5,7 +5,7 @@ import type { Clip, Project, Scene, Track } from '../model/types';
 import { playScene } from './actions';
 import { ClipPreview } from './ClipPreview';
 import { lengthLabel } from './clipNotes';
-import { openInTracker, selectSlot } from './navigate';
+import { openInRoll, openInTracker, selectSlot } from './navigate';
 import {
   addTrack,
   assignClip,
@@ -337,6 +337,7 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
               )}
             </p>
             <div className="sg-buttons">
+              <button onClick={() => openInRoll(scene.id, index)}>Open in piano roll</button>
               <button onClick={() => openInTracker(scene.id, index)}>Open in tracker</button>
               {n > 1 && (
                 <button title="Give this scene its own copy, so edits here no longer reach the other scenes" onClick={() => store.update((p) => makeClipUnique(p, scene.id, index))}>

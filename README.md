@@ -48,12 +48,16 @@ header's V, P and T set the volume, pan and transpose this scene starts the trac
 differ from the track's own are highlighted. In the Song view, **Linked copy** duplicates a scene with
 the same clips and **Copy** with copies of them.
 
-Tabs above the editor switch between three views (Alt+1, Alt+2, Alt+3). **Scenes** shows the grid of
+Tabs above the editor switch between four views (Alt+1 to Alt+4). **Scenes** shows the grid of
 tracks and scenes: click a cell to select it and edit it in the panel on the right, double-click (or
 Enter) to open it in the tracker, drag a clip onto another cell of its track to link it there (with Alt
 or Ctrl to copy it), and press Delete to empty a cell. **Song** shows the order list as a timeline with
 every clip, the chords, keys, loop and tempo; click the ruler to play from a bar, and move, insert or
-remove sections with the buttons above it. **Tracker** edits one scene.
+remove sections with the buttons above it. **Tracker** edits one scene. **Piano roll** edits the
+selected clip as notes: click to draw a note (drag to stretch it), drag a note to move it or its right
+edge to change its length, double-click or Delete removes it, and the arrow keys nudge the selected
+note. The lanes below set velocity and pan (Alt-click clears a value), and effects show as tags on their
+notes. A drum track folds to one row per zone; "fold" does the same for any track.
 
 The tracker works like FastTracker 2 or Renoise; lines that repeat a shorter clip are dimmed. ☰ → Keyboard shortcuts lists all keys; the most important ones:
 

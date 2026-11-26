@@ -234,6 +234,14 @@ export function makeClipUnique(p: Project, sceneId: SceneId, track: number): Pro
 
 // ------------------------------------------------------------------ clips in slots
 
+/** Replaces one clip with what `fn` makes of it (the project stays the same object if nothing changed). */
+export function editClip(p: Project, clipId: string, fn: (c: Clip) => Clip): Project {
+  const clip = p.clips.find((c) => c.id === clipId);
+  if (!clip) return p;
+  const next = fn(clip);
+  return next === clip ? p : updateClip(p, clipId, () => next);
+}
+
 /** The clips of a track, in project order: what a slot of that track can play. */
 export function clipsOfTrack(p: Project, trackId: TrackId): Clip[] {
   return p.clips.filter((c) => c.trackId === trackId);

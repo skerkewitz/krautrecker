@@ -1543,3 +1543,233 @@ h3 .sg-chip,
   pointer-events: none;
   z-index: 3;
 }
+
+/* ---------------------------------------------------------------- piano roll */
+
+.piano-roll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pr-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 5px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.pr-bar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+}
+.pr-clip {
+  white-space: nowrap;
+}
+.pr-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #121419;
+}
+.pr-content {
+  position: relative;
+}
+.pr-keys {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.pr-key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 6px;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  color: #3a3f4a;
+  background: #d9dee8;
+  border-bottom: 1px solid #b9c0cc;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pr-key.black {
+  background: #20242c;
+  color: var(--dim);
+  margin-right: 28px;
+  border-bottom-color: #14171d;
+}
+.pr-key.c {
+  font-weight: 700;
+}
+.pr-grid {
+  position: absolute;
+  top: 0;
+  outline: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+.pr-grid:focus-visible {
+  box-shadow: inset 0 0 0 1px #8fb8ff;
+}
+.pr-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #171a20;
+  border-bottom: 1px solid #1b1f26;
+}
+.pr-row.in-key {
+  background: #1c2028;
+}
+.pr-row.black {
+  background: #131519;
+}
+.pr-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pr-note {
+  position: absolute;
+  border-radius: 3px;
+  border: 1px solid #0006;
+  cursor: grab;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px;
+  font-family: Consolas, monospace;
+  font-size: 9.5px;
+  color: #101216;
+  white-space: nowrap;
+}
+.pr-note::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: ew-resize;
+}
+.pr-note.hit::after {
+  display: none;
+}
+.pr-note.selected {
+  border: 2px solid #fff;
+  opacity: 1 !important;
+}
+.pr-note-name {
+  font-weight: 700;
+}
+.pr-note-fx {
+  background: #101216cc;
+  color: var(--accent);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+.pr-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.pr-lanes {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.pr-lane-row {
+  display: flex;
+  align-items: stretch;
+}
+.pr-fx-row {
+  height: 22px;
+  border-bottom: 1px solid var(--border);
+}
+.pr-lane-label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--dim);
+  font-size: 11.5px;
+  border-right: 1px solid var(--border);
+}
+.pr-lane-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+}
+.pr-lane-tabs button {
+  padding: 1px 4px;
+  font-size: 11.5px;
+}
+.pr-lane-tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #101216;
+}
+.pr-lane-view {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  background: #14171d;
+}
+.pr-lane-inner {
+  position: relative;
+  height: 100%;
+}
+.pr-value-lane {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.pr-fx {
+  position: absolute;
+  top: 2px;
+  height: 17px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 15px;
+  color: var(--accent);
+  background: #2a2618;
+  border-color: #4a4128;
+}
+.pr-center {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #4a5262;
+}
+.pr-stem {
+  position: absolute;
+  width: 2px;
+}
+.pr-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid;
+  background: #14171d;
+}
+.pr-dot.selected {
+  box-shadow: 0 0 0 2px #fff;
+}

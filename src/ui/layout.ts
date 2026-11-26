@@ -6,8 +6,8 @@
 
 export type LeftView = 'devices' | 'samples' | 'song' | 'hardware';
 export type BottomTab = 'voices' | 'aram' | 'diagnostics' | 'comments';
-/** What the editor area shows: the scene grid, the song timeline, or the tracker. */
-export type MainView = 'scenes' | 'song' | 'tracker';
+/** What the editor area shows: the scene grid, the song timeline, the tracker, or the piano roll. */
+export type MainView = 'scenes' | 'song' | 'tracker' | 'roll';
 
 export interface Layout {
   mainView: MainView;
