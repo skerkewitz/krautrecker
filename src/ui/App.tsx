@@ -7,9 +7,9 @@ import { IRView } from './IRView';
 import { saveLayout, type MainView } from './layout';
 import { enterNote } from './trackerEdit';
 import { SceneEditor } from './SceneEditor';
-import { PianoRoll } from './PianoRoll';
 import { SceneGrid } from './SceneGrid';
 import { SongView } from './SongView';
+import { showRoll } from './navigate';
 import { Field, setLayout, store, useStore } from './store';
 import { Toolbar } from './Toolbar';
 import { ActivityBar, BottomPanel, LeftSidebar, Sash, StatusBar } from './Workbench';
@@ -23,9 +23,8 @@ const VIEWS: { id: MainView; label: string; key: string }[] = [
   { id: 'scenes', label: 'Scenes', key: 'Alt+1' },
   { id: 'song', label: 'Song', key: 'Alt+2' },
   { id: 'tracker', label: 'Tracker', key: 'Alt+3' },
-  { id: 'roll', label: 'Piano roll', key: 'Alt+4' },
 ];
-const VIEW_KEYS: Record<string, MainView> = { Digit1: 'scenes', Digit2: 'song', Digit3: 'tracker', Digit4: 'roll' };
+const VIEW_KEYS: Record<string, MainView> = { Digit1: 'scenes', Digit2: 'song', Digit3: 'tracker' };
 
 /** Tabs above the editor area: the scene grid, the song timeline and the tracker. */
 function ViewTabs({ view }: { view: MainView }) {
@@ -54,10 +53,18 @@ export function App() {
         e.preventDefault();
         return;
       }
-      // Alt+1..4 switch the editor area between the scene grid, the song, the tracker and the piano roll.
+      // Alt+1..3 switch the editor area between the scene grid, the song and the tracker. Alt+4
+      // shows the piano roll in the panel, or hides the panel when the roll is already showing.
       const view = e.altKey && !ctrl ? VIEW_KEYS[e.code] : undefined;
       if (view) {
         setLayout({ mainView: view });
+        e.preventDefault();
+        return;
+      }
+      if (e.altKey && !ctrl && e.code === 'Digit4') {
+        const l = store.getState().ui.layout;
+        if (l.bottomOpen && l.bottomTab === 'roll') setLayout({ bottomOpen: false });
+        else showRoll();
         e.preventDefault();
         return;
       }
@@ -153,7 +160,7 @@ export function App() {
         <div className="editor-column">
           <section className="editor-area">
             <ViewTabs view={layout.mainView} />
-            {layout.mainView === 'scenes' ? <SceneGrid /> : layout.mainView === 'song' ? <SongView /> : layout.mainView === 'roll' ? <PianoRoll /> : <SceneEditor />}
+            {layout.mainView === 'scenes' ? <SceneGrid /> : layout.mainView === 'song' ? <SongView /> : <SceneEditor />}
           </section>
           {layout.bottomOpen && (
             <>

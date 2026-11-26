@@ -8,6 +8,8 @@ import { AramMeter, Diagnostics, OrderList, VoiceMeter } from './BottomPanels';
 import { CommentsPanel } from './Comments';
 import { DevicePanel } from './DevicePanel';
 import { HardwarePanel } from './HardwarePanel';
+import { showRoll } from './navigate';
+import { PianoRoll } from './PianoRoll';
 import { CloseIcon, DevicesIcon, HardwareIcon, MenuIcon, SamplesIcon, SongIcon } from './icons';
 import { clampSize, DEFAULT_LAYOUT, LIMITS, type BottomTab, type LeftView } from './layout';
 import { SamplePanel } from './SamplePanel';
@@ -144,7 +146,8 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Space', 'Play song / stop'],
   ['Shift+Space', 'Play scene (looped)'],
-  ['Alt+1 / 2 / 3 / 4', 'Scene grid / song / tracker / piano roll'],
+  ['Alt+1 / 2 / 3', 'Scene grid / song / tracker'],
+  ['Alt+4', 'Piano roll in the panel (again: hide the panel)'],
   ['Enter', 'Play from the cursor'],
   ['Ctrl+B / Ctrl+J / Ctrl+Alt+B', 'Toggle left sidebar / panel / IR view'],
   ['Ctrl+K, double-click the chord lane', 'Chord marker at the cursor line (Enter saves, empty removes)'],
@@ -206,6 +209,7 @@ export function LeftSidebar() {
 // ------------------------------------------------------------------ bottom panel
 
 const TABS: { id: BottomTab; title: string }[] = [
+  { id: 'roll', title: 'Piano roll' },
   { id: 'voices', title: 'Voices' },
   { id: 'aram', title: 'ARAM' },
   { id: 'diagnostics', title: 'Diagnostics' },
@@ -221,7 +225,7 @@ export function BottomPanel() {
     <section className="bottom-panel">
       <div className="panel-tabs">
         {TABS.map((t) => (
-          <button key={t.id} className={`panel-tab${t.id === tab ? ' active' : ''}`} onClick={() => setLayout({ bottomTab: t.id })}>
+          <button key={t.id} className={`panel-tab${t.id === tab ? ' active' : ''}`} onClick={() => (t.id === 'roll' ? showRoll() : setLayout({ bottomTab: t.id }))}>
             {t.title}
             {t.id === 'diagnostics' && problems > 0 && <span className="badge">{problems}</span>}
             {t.id === 'comments' && comments > 0 && <span className="badge">{comments}</span>}
@@ -232,6 +236,7 @@ export function BottomPanel() {
         </button>
       </div>
       <div className="panel-body">
+        {tab === 'roll' && <PianoRoll />}
         {tab === 'voices' && <VoiceMeter />}
         {tab === 'aram' && <AramMeter />}
         {tab === 'diagnostics' && <Diagnostics />}

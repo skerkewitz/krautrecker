@@ -5,9 +5,15 @@
  */
 
 export type LeftView = 'devices' | 'samples' | 'song' | 'hardware';
-export type BottomTab = 'voices' | 'aram' | 'diagnostics' | 'comments';
-/** What the editor area shows: the scene grid, the song timeline, the tracker, or the piano roll. */
-export type MainView = 'scenes' | 'song' | 'tracker' | 'roll';
+/** Tabs of the bottom panel. The piano roll sits here, under the view it edits from, as in a DAW. */
+export type BottomTab = 'roll' | 'voices' | 'aram' | 'diagnostics' | 'comments';
+/** What the editor area shows: the scene grid, the song timeline or the tracker. */
+export type MainView = 'scenes' | 'song' | 'tracker';
+const MAIN_VIEWS: MainView[] = ['scenes', 'song', 'tracker'];
+const BOTTOM_TABS: BottomTab[] = ['roll', 'voices', 'aram', 'diagnostics', 'comments'];
+
+/** The piano roll needs room for its keyboard and lanes; opening it raises the panel to this height. */
+export const ROLL_HEIGHT = 360;
 
 export interface Layout {
   mainView: MainView;
@@ -27,18 +33,18 @@ export const DEFAULT_LAYOUT: Layout = {
   leftOpen: true,
   rightOpen: true,
   bottomOpen: true,
-  bottomTab: 'voices',
+  bottomTab: 'roll',
   leftWidth: 320,
   // Wide enough for all eight IR voice columns.
   rightWidth: 610,
-  bottomHeight: 200,
+  bottomHeight: ROLL_HEIGHT,
 };
 
 /** Size limits for the resizable areas, in CSS pixels. */
 export const LIMITS = {
   leftWidth: [220, 600],
   rightWidth: [260, 900],
-  bottomHeight: [100, 600],
+  bottomHeight: [100, 900],
 } as const;
 
 const KEY = 'krautrecker.layout';
@@ -47,7 +53,11 @@ export function loadLayout(): Layout {
   try {
     if (typeof localStorage === 'undefined') return { ...DEFAULT_LAYOUT };
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_LAYOUT, ...(JSON.parse(raw) as Partial<Layout>) } : { ...DEFAULT_LAYOUT };
+    const layout: Layout = raw ? { ...DEFAULT_LAYOUT, ...(JSON.parse(raw) as Partial<Layout>) } : { ...DEFAULT_LAYOUT };
+    // A layout saved before the piano roll moved into the panel may name it as the editor view.
+    if (!MAIN_VIEWS.includes(layout.mainView)) layout.mainView = DEFAULT_LAYOUT.mainView;
+    if (!BOTTOM_TABS.includes(layout.bottomTab)) layout.bottomTab = DEFAULT_LAYOUT.bottomTab;
+    return layout;
   } catch {
     return { ...DEFAULT_LAYOUT };
   }

@@ -18,7 +18,7 @@ about to change:
 | [compiler.md](compiler.md) | The three compiler stages, voice groups and allocation, releases, noise, pitch modulation, volume and pan |
 | [dsp.md](dsp.md) | What the S-DSP model covers and leaves out; why loudness belongs in main volume |
 | [live-play.md](live-play.md) | How notes played live reuse the compiler's device rules |
-| [views.md](views.md) | The scene grid, song view and tracker, and the selection they share |
+| [views.md](views.md) | The scene grid, song view and tracker, the piano roll's place in the bottom panel, and the selection they share |
 | [piano-roll.md](piano-roll.md) | What the piano roll does, and how it reads and writes tracker cells |
 | [checks-and-analysis.md](checks-and-analysis.md) | The compiler's musical and hardware checks; the analysis command |
 | [roadmap.md](roadmap.md) | Known gaps in the prototype and the next steps |

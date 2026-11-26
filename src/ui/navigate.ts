@@ -1,4 +1,5 @@
 import { focusTrackerGrid } from './annotationEditor';
+import { ROLL_HEIGHT } from './layout';
 import { setLayout, store } from './store';
 
 /**
@@ -17,10 +18,15 @@ export function selectSlot(sceneId: string, track?: number, orderIndex?: number)
   store.setUi({ currentSceneId: sceneId, orderIndex: index, cursor, selection: null });
 }
 
+/** Shows the piano roll in the bottom panel, tall enough for its keyboard and lanes. */
+export function showRoll(): void {
+  setLayout((l) => ({ bottomOpen: true, bottomTab: 'roll', bottomHeight: Math.max(l.bottomHeight, ROLL_HEIGHT) }));
+}
+
 /** Opens the clip a track plays in a scene in the piano roll. */
 export function openInRoll(sceneId: string, track: number, orderIndex?: number): void {
   selectSlot(sceneId, track, orderIndex);
-  setLayout({ mainView: 'roll' });
+  showRoll();
 }
 
 /** Opens a scene (and a track) in the tracker and gives it the keyboard. */

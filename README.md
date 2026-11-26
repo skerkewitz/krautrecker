@@ -33,10 +33,10 @@ Vitest 5 loads modules twice under a lower-case drive path and every suite fails
 
 ## Using it
 
-The window is laid out like VS Code. The tracker sits in the middle. The activity bar on the far
+The window is laid out like VS Code. The editor sits in the middle. The activity bar on the far
 left opens the Devices, Samples, Song (order list) and Hardware views in the left sidebar, and its
-☰ menu holds the file commands and the keyboard shortcuts. The bottom panel shows voice usage, the ARAM
-estimate and diagnostics, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
+☰ menu holds the file commands and the keyboard shortcuts. The bottom panel holds the piano roll, voice
+usage, the ARAM estimate, diagnostics and comments, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
 show or hide the left sidebar, the panel and the IR view, and every edge can be dragged to resize.
 
 A song has tracks, clips and scenes. A track plays one device for the whole song. A clip holds one
@@ -48,12 +48,14 @@ header's V, P and T set the volume, pan and transpose this scene starts the trac
 differ from the track's own are highlighted. In the Song view, **Linked copy** duplicates a scene with
 the same clips and **Copy** with copies of them.
 
-Tabs above the editor switch between four views (Alt+1 to Alt+4). **Scenes** shows the grid of
+Tabs above the editor switch between three views (Alt+1 to Alt+3). **Scenes** shows the grid of
 tracks and scenes: click a cell to select it and edit it in the panel on the right, double-click (or
 Enter) to open it in the tracker, drag a clip onto another cell of its track to link it there (with Alt
 or Ctrl to copy it), and press Delete to empty a cell. **Song** shows the order list as a timeline with
 every clip, the chords, keys, loop and tempo; click the ruler to play from a bar, and move, insert or
-remove sections with the buttons above it. **Tracker** edits one scene. **Piano roll** edits the
+remove sections with the buttons above it. **Tracker** edits one scene.
+
+The **Piano roll** sits in the bottom panel (Alt+4), under whichever view is open, and edits the
 selected clip as notes: click to draw a note (drag to stretch it), drag a note to move it or its right
 edge to change its length, double-click or Delete removes it, and the arrow keys nudge the selected
 note. The lanes below set velocity and pan (Alt-click clears a value), and effects show as tags on their

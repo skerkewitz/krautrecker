@@ -1,7 +1,7 @@
 # The piano roll
 
 The piano roll edits one clip as notes on a keyboard, with lanes for velocity and pan below. It is the
-fourth editor view (see [views.md](views.md)).
+first tab of the bottom panel, under the editor views (see [views.md](views.md) for why).
 
 ## What the roll edits and how
 

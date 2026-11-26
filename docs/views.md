@@ -1,16 +1,21 @@
 # The editor views
 
-The editor area shows one of four views of the same song. This document describes what each view is
-for and how they stay in step; the piano roll has its own document, [piano-roll.md](piano-roll.md).
+The editor area shows one of three views of the same song, and the piano roll below it in the bottom
+panel edits the clip selected in them. This document describes what each view is for and how they stay
+in step; the piano roll has its own document, [piano-roll.md](piano-roll.md).
 
-## Four views share one selection
+## The views and the piano roll share one selection
 
-The editor area switches between four views of the same song. The scene grid shows tracks down and
+The editor area switches between three views of the same song. The scene grid shows tracks down and
 scenes across, one clip per cell, as Maschine does; it is where clips are linked (drag a clip onto a cell
 of its track), copied, emptied and resized. The song view lays the order list out as a timeline, with
 every clip block and its dashed repeats, the chords, keys, loop and tempo; it is for seeing and
-rearranging the whole song. The tracker edits the cells of one scene, and the piano roll edits one
-clip as notes on a keyboard.
+rearranging the whole song. The tracker edits the cells of one scene.
+
+The piano roll edits one clip as notes on a keyboard, and it lives in the bottom panel rather than among
+the views. That is where Maschine and Ableton put their clip editor, and for the same reason: arranging
+and editing happen together. With the grid or the song view above and the roll below, clicking a clip
+shows its notes at once, and the tracker and the roll can show the same clip in two notations.
 
 None of the views keeps a selection of its own. What is selected is always the tracker's position:
 the current scene, the order entry and the cursor track. Clicking a cell in the grid or a block in the
@@ -19,7 +24,9 @@ there. Previews are drawn from the written cells (`src/ui/clipNotes.ts`), not fr
 what the composer wrote; the song view's tempo lane is the exception, because tempo comes from effects
 and only the compiler knows where they land.
 
-The tabs above the editor switch views, and Alt+1 to Alt+4 do the same from the keyboard. The full list
+The tabs above the editor switch views, and Alt+1 to Alt+3 do the same from the keyboard. Alt+4 shows
+the piano roll in the bottom panel and raises the panel to 360 pixels if it is lower, because the
+keyboard and the lanes need the room; pressed again, it hides the panel. The full list
 of keys is in the app under ☰ → Keyboard shortcuts (`SHORTCUTS` in `src/ui/Workbench.tsx`), so it is
 kept in one place.
 
