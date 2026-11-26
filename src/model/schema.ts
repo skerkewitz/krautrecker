@@ -30,6 +30,9 @@ const MIGRATIONS: Record<number, Migration> = {
   2: (raw) => ({ ...raw, schemaVersion: 3 }),
   // 3 -> 4: patterns become scenes; their tracks become song tracks and clips.
   3: patternsToScenes,
+  // 4 -> 5: samples may be synth waveforms (`Sample.synth`). Old samples are recorded audio and
+  // need nothing; the version only makes older builds refuse files they would play silent.
+  4: (raw) => ({ ...raw, schemaVersion: 5 }),
 };
 
 interface OldTrack {

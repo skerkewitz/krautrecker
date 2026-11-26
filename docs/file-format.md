@@ -11,7 +11,10 @@ settings, the timing, the seed for every random behaviour, and the samples with 
 mono 16-bit PCM, base64 encoded, with its sample rate. A saved file is therefore complete on its own,
 and ☰ → Save downloads it as `<title>.krautrecker.json`.
 
-It never holds BRR data, the IR or anything else the app can compute. Those are rebuilt from the file on
+A synth waveform is the exception among the samples: it holds its oscillator settings and root note
+instead of audio (see [devices-and-samples.md](devices-and-samples.md)), so its `pcm` is empty.
+
+The file never holds BRR data, the IR or anything else the app can compute. Those are rebuilt from the file on
 every change, so they can never disagree with it, and an improvement to the BRR encoder or the compiler
 reaches old songs without converting them. This is the first rule in [CLAUDE.md](../CLAUDE.md).
 
@@ -32,6 +35,7 @@ file from a newer version is refused with a message instead of being read wrongl
 | 1 → 2 | A cell's single effect becomes a list of effect columns, and the one main volume becomes a left and a right value. |
 | 2 → 3 | Key, chord markers and comments are added; old files get none. |
 | 3 → 4 | Patterns become scenes, their tracks become song tracks and clips. See below. |
+| 4 → 5 | Samples may be synth waveforms. Old samples are recorded audio and stay as they are; the step exists so that an older build refuses a file whose synths it would play as silence. |
 
 New fields with a neutral value, such as a device's surround or tremolo, need no step of their own:
 `normalize` adds them with values that leave the sound unchanged.

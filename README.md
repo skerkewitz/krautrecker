@@ -83,7 +83,11 @@ explains that effect.
 | Song | `F` tempo, `W` main volume, `H` main volume slide, `E` echo volume, `Y` echo volume slide, `B` echo feedback, `Z` echo freeze |
 
 Devices also offer long releases, a raw GAIN envelope, tremolo, vibrato fade-in, fine tune, surround
-and pitch modulation, and each zone can play the chip's noise generator instead of its sample. The Song
+and pitch modulation, and each zone can play the chip's noise generator instead of its sample.
+**New synth…** in the Devices view creates a synth instead of a sampler: pick a preset, then shape the
+sound in its Oscillator section (wave, pulse width, brightness and a second oscillator with octave,
+level and detune). The synth plays generated waveforms, one per octave, so it needs no samples; detune
+makes them much larger, which the ARAM meter shows. The Song
 view sets the loop point where playback continues after the end.
 
 You can also write down the harmony you intend and leave notes; neither changes the sound. The **Key**

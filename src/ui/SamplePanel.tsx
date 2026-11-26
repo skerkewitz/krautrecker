@@ -45,10 +45,11 @@ export function SamplePanel() {
         {samples.map((s, i) => (
           <div key={s.id} className={`list-item${s.id === selected ? ' active' : ''}`} onClick={() => store.setUi({ selectedSampleId: s.id })}>
             <span className="idx">{i.toString(16).toUpperCase().padStart(2, '0')}</span> {s.name}
+            {s.synth && <span className="dim"> · synth</span>}
             <span className="dim right">{(buildSample(s).brr.length / 1024).toFixed(1)} KB</span>
           </div>
         ))}
-        {samples.length === 0 && <div className="dim pad">No samples yet. Import WAV files to start.</div>}
+        {samples.length === 0 && <div className="dim pad">No samples yet. Import WAV files, or create a synth in the Devices view.</div>}
       </div>
       <div className="button-row">
         <button onClick={() => fileRef.current?.click()} disabled={busy}>
@@ -92,6 +93,40 @@ function SampleEditor({ sample }: { sample: Sample }) {
         <input value={sample.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </Row>
       <Waveform sample={sample} />
+      {sample.synth ? (
+        <>
+          <div className="dim small">
+            Synth waveform · BRR {built.length} samples, {built.brr.length} bytes. Its oscillator is edited in the device panel
+            {users.length ? ` (${users.map((d) => d.name).join(', ')})` : ''}.
+          </div>
+          <Row label="Root note" title="The note this waveform is rendered for. It plays cleanly up to an octave above.">
+            <NoteInput value={sample.rootNote} onChange={(v) => set({ rootNote: v }, 'root')} />
+          </Row>
+        </>
+      ) : (
+        <RecordedSettings sample={sample} srcLength={srcLength} set={set} />
+      )}
+      {built.notes.map((n, i) => (
+        <div key={i} className="note-info">
+          {n}
+        </div>
+      ))}
+      <div className="dim small">Used by: {users.length ? users.map((d) => d.name).join(', ') : 'no device'}</div>
+      <div className="button-row">
+        <button onClick={() => void audition()}>▶ Audition</button>
+        <button className="danger" onClick={remove}>
+          Delete sample
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Settings that only recorded audio has: the source, its target rate, fine tune and loop. */
+function RecordedSettings({ sample, srcLength, set }: { sample: Sample; srcLength: number; set: (patch: Partial<Sample>, key: string) => void }) {
+  const built = buildSample(sample);
+  return (
+    <>
       <div className="dim small">
         Source {srcLength} samples @ {sample.sampleRate} Hz · BRR {built.length} samples, {built.brr.length} bytes
         {built.effectiveRate !== sample.targetRate && ` · plays at ${built.effectiveRate.toFixed(1)} Hz`}
@@ -116,24 +151,12 @@ function SampleEditor({ sample }: { sample: Sample }) {
         <NumberInput value={sample.loop.start} min={0} max={Math.max(0, srcLength - 1)} onChange={(v) => set({ loop: { ...sample.loop, start: v } }, 'loopstart')} width={80} />
         <span className="dim">start</span>
       </Row>
-      {built.notes.map((n, i) => (
-        <div key={i} className="note-info">
-          {n}
-        </div>
-      ))}
-      <div className="dim small">Used by: {users.length ? users.map((d) => d.name).join(', ') : 'no device'}</div>
-      <div className="button-row">
-        <button onClick={() => void audition()}>▶ Audition</button>
-        <button className="danger" onClick={remove}>
-          Delete sample
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
 /** The decoded BRR data (what the hardware plays) with the loop region marked. */
-function Waveform({ sample }: { sample: Sample }) {
+export function Waveform({ sample }: { sample: Sample }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const built = buildSample(sample);
   useEffect(() => {

@@ -8,6 +8,7 @@ import { clipLine } from '../model/song';
 import type { Clip, Project, Scene, Slot, Track } from '../model/types';
 import { base64ToInt16, int16ToBase64 } from '../util/base64';
 import { parseProject, serializeProject } from './projectFile';
+import { createSynthDevice, SYNTH_PRESETS, SYNTH_ROOTS } from '../ui/synthEdit';
 import { parseWav } from './wav';
 
 /**
@@ -56,6 +57,22 @@ describe('project file', () => {
     const reloaded = parseProject(serializeProject(project));
     expect(reloaded).toEqual(project);
     expect(JSON.stringify(compileSong(reloaded))).toBe(JSON.stringify(compileSong(project)));
+  });
+
+  it('saves a synth device as its oscillator settings only, and plays it the same after loading', () => {
+    const { project, deviceId } = createSynthDevice(grooveProject(), 'Pad', SYNTH_PRESETS[6].wave, { device: 'dev_pad', samples: SYNTH_ROOTS.map((r) => `smp_pad_${r}`) });
+    project.tracks[0] = { ...project.tracks[0], deviceId };
+    const json = serializeProject(project);
+    const reloaded = parseProject(json);
+    expect(reloaded).toEqual(project);
+    expect(reloaded.samples.filter((s) => s.synth).every((s) => s.pcm === '')).toBe(true);
+    expect(JSON.stringify(compileSong(reloaded))).toBe(JSON.stringify(compileSong(project)));
+  });
+
+  it('loads a schema 4 file unchanged apart from its version', () => {
+    const project = grooveProject();
+    const reloaded = parseProject(JSON.stringify({ ...JSON.parse(serializeProject(project)), schemaVersion: 4 }));
+    expect(reloaded).toEqual(project);
   });
 
   it('rejects files from a newer schema and files without a version', () => {

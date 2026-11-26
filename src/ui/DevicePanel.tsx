@@ -1,10 +1,11 @@
 import { formatNoiseRate } from '../compiler/chip';
 import { newDevice, newZone } from '../model/defaults';
 import type { ArpDirection, Device, DeviceMode, Envelope, Zone } from '../model/types';
-import { newId } from '../util/base64';
 import { auditionOff, auditionOn } from './actions';
 import { GainSection, ReleaseSection, TremoloSection } from './EnvelopeSections';
 import { store, useStore } from './store';
+import { SynthSection } from './SynthSection';
+import { createSynthDevice, deleteDevice, duplicateDevice, removeZone, SYNTH_PRESETS } from './synthEdit';
 import { NoteInput, NumberInput, Row, Slider } from './widgets';
 
 const MODES: { value: DeviceMode; label: string; help: string }[] = [
@@ -40,19 +41,29 @@ export function DevicePanel() {
     store.update((p) => ({ ...p, devices: [...p.devices, d] }));
     store.setUi({ selectedDeviceId: d.id });
   };
+  const addSynth = (preset: number) => {
+    const { name, wave } = SYNTH_PRESETS[preset];
+    let id = '';
+    store.update((p) => {
+      const r = createSynthDevice(p, name, wave);
+      id = r.deviceId;
+      return r.project;
+    });
+    store.setUi({ selectedDeviceId: id });
+  };
   const duplicate = () => {
     if (!device) return;
-    const d = { ...structuredClone(device), id: newId('dev'), name: `${device.name} copy` };
-    store.update((p) => ({ ...p, devices: [...p.devices, d] }));
-    store.setUi({ selectedDeviceId: d.id });
+    let id = '';
+    store.update((p) => {
+      const r = duplicateDevice(p, device.id);
+      id = r.deviceId;
+      return r.project;
+    });
+    store.setUi({ selectedDeviceId: id });
   };
   const remove = () => {
     if (!device || !confirm(`Delete device "${device.name}"? Tracks using it fall silent.`)) return;
-    store.update((p) => ({
-      ...p,
-      devices: p.devices.filter((d) => d.id !== device.id).map((d) => (d.pitchModSource === device.id ? { ...d, pitchModSource: null } : d)),
-      tracks: p.tracks.map((t) => (t.deviceId === device.id ? { ...t, deviceId: null } : t)),
-    }));
+    store.update((p) => deleteDevice(p, device.id));
   };
 
   return (
@@ -67,6 +78,18 @@ export function DevicePanel() {
       </div>
       <div className="button-row">
         <button onClick={add}>New device</button>
+        <select
+          value=""
+          title="A device that plays generated waveforms instead of recorded samples, one per octave"
+          onChange={(e) => e.target.value !== '' && addSynth(Number(e.target.value))}
+        >
+          <option value="">New synth…</option>
+          {SYNTH_PRESETS.map((s, i) => (
+            <option key={s.name} value={i}>
+              {s.name}
+            </option>
+          ))}
+        </select>
         <button onClick={duplicate} disabled={!device}>
           Duplicate
         </button>
@@ -103,6 +126,7 @@ function DeviceEditor({ device }: { device: Device }) {
         </select>
       </Row>
       <div className="dim small">{mode.help}</div>
+      <SynthSection device={device} />
       {usesVoices && (
         <Row label="Max voices" title="Hardware voices this device may use at once. At the limit it steals its own oldest voice.">
           <Slider value={device.maxVoices} min={1} max={8} onChange={(v) => set({ maxVoices: v }, 'maxv')} />
@@ -213,7 +237,7 @@ function DeviceEditor({ device }: { device: Device }) {
               <button title="Audition this zone" onMouseDown={() => auditionOn('zone', z.fixedPitch !== undefined ? z.keyRange[0] : Math.round((z.keyRange[0] + z.keyRange[1]) / 2), 127, device.id)} onMouseUp={() => auditionOff('zone')} onMouseLeave={() => auditionOff('zone')}>
                 ▶
               </button>
-              <button className="danger" title="Remove zone" onClick={() => set({ zones: device.zones.filter((_, j) => j !== i) }, 'zones')}>
+              <button className="danger" title="Remove zone" onClick={() => store.update((p) => removeZone(p, device.id, i))}>
                 ×
               </button>
             </div>

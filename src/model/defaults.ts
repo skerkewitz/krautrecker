@@ -4,9 +4,9 @@ import type { Cell, Clip, Device, DeviceMode, Envelope, Project, Scene, Slot, Tr
 /**
  * Version 2 added effect columns, release/GAIN, tremolo, noise, pitch modulation, track mix and the
  * loop point. Version 3 added the song key, chord markers and line comments. Version 4 replaced
- * patterns by song tracks, clips and scenes.
+ * patterns by song tracks, clips and scenes. Version 5 added synth waveforms (`Sample.synth`).
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Instant attack, no decay, full sustain: the note holds until key-off. */
 export const DEFAULT_ENVELOPE: Envelope = { attack: 15, decay: 7, sustainLevel: 7, sustainRate: 0 };

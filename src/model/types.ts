@@ -113,6 +113,12 @@ export interface EchoSettings {
 export interface Sample {
   id: SampleId;
   name: string;
+  /**
+   * Set for a synth waveform: the sample is rendered from these oscillator settings as a looped
+   * cycle tuned to `rootNote`, and `pcm`, `sampleRate`, `targetRate`, `fineTune` and `loop` are
+   * not used (empty audio, 32000 Hz, fine tune 0, loop on). Absent for recorded audio.
+   */
+  synth?: SynthWave;
   /** Original audio: mono, 16-bit signed PCM, little-endian, base64 encoded. */
   pcm: string;
   /** Sample rate of `pcm` in Hz. */
@@ -128,6 +134,38 @@ export interface Sample {
   fineTune: number;
   /** Loop end is always the sample end. Start is in samples of the original PCM. */
   loop: { enabled: boolean; start: number };
+}
+
+export type Waveform = 'sine' | 'triangle' | 'saw' | 'square' | 'pulse';
+
+export interface Oscillator {
+  wave: Waveform;
+  /** Pulse width in percent, 1..50; only `pulse` uses it (a square is a pulse of 50). */
+  width: number;
+}
+
+/** A second oscillator, mixed into the first. */
+export interface Oscillator2 extends Oscillator {
+  /** Octaves above the first oscillator, -1..2. */
+  octave: number;
+  /** Level relative to the first oscillator, 0..100. */
+  level: number;
+  /** Cents above its octave, 0..50. Detuning makes the loop longer (see docs/devices-and-samples.md). */
+  detune: number;
+}
+
+/**
+ * Oscillator settings of a synth waveform. Everything here is fixed for the whole note, because
+ * the S-DSP only plays samples: it has no oscillator and no filter.
+ */
+export interface SynthWave {
+  osc1: Oscillator;
+  osc2: Oscillator2 | null;
+  /**
+   * 0..100: how many harmonics pass. A fixed low-pass relative to the fundamental, so the
+   * timbre is the same on every key; 100 keeps every harmonic the hardware can play cleanly.
+   */
+  brightness: number;
 }
 
 export type DeviceMode = 'mono' | 'legato' | 'poly' | 'arp' | 'drum';

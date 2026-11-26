@@ -39,3 +39,8 @@ These follow from the move to clips and scenes and are not started yet:
   vibrato and arpeggios, so the composer sees what the device rules made of the written notes.
 - **Launch scenes live.** Trigger scenes from the grid while the song plays, as on Maschine, switching
   at the next bar.
+- **Draw a synth waveform by its harmonics.** A drawbar editor that sets each harmonic's level, as on
+  an organ, would give the synth timbres no preset wave has. The renderer already sums harmonics, so
+  this is a new source for its amplitudes rather than a new renderer.
+- **Choose a synth's range.** A synth always gets seven octaves of waveforms. A range setting would
+  create only the octaves a part plays, which matters for detuned synths and their ARAM.
