@@ -21,6 +21,7 @@ also all a real sound driver will receive in Milestone 2.
 | Step | Code | Document |
 | --- | --- | --- |
 | The song the composer writes | `src/model/` | [song-model.md](song-model.md), [effects.md](effects.md) |
+| Saving and loading | `src/io/`, `src/model/schema.ts` | [file-format.md](file-format.md) |
 | Samples and instruments | `src/model/`, `src/brr/` | [devices-and-samples.md](devices-and-samples.md) |
 | Project to IR | `src/compiler/` | [compiler.md](compiler.md) |
 | IR to sound | `src/dsp/` | [dsp.md](dsp.md) |

@@ -31,7 +31,7 @@ expresses this through a `group` on every logical note. A new note whose group a
 takes that voice over, without a key-off and without counting as a steal.
 
 | Device mode | Group | Effect |
-|---|---|---|
+| --- | --- | --- |
 | mono, arp | one per track | every note or arp step re-keys the same voice |
 | legato | one per track | later notes become pitch changes on the first note |
 | poly | one per note column | a new note in a column replaces the old one, like a tracker channel |
@@ -40,6 +40,20 @@ takes that voice over, without a key-off and without counting as a steal.
 Drum hits get their own group because a drum kit should let a kick decay while the hi-hat plays in the
 same column. Choke groups are resolved by the allocator: a drum note with a choke key takes the voice of
 a running note with the same key, across tracks, since the key is device-wide.
+
+## Stage 3 hands out voices in a fixed order
+
+`VoiceAllocator` (`src/compiler/allocate.ts`) walks the song tick by tick. Within a tick, notes that
+already own a voice go first, then new notes, sorted by device priority (highest first), then track,
+then note column. The fixed order is what makes allocation deterministic, and live play uses the same
+allocator, so a live note gets its voice exactly as it would in the song. Each new note tries, in turn:
+
+1. **Its device's rules.** It takes over its group's voice, cuts its choke group, or, when its device
+   is at `maxVoices`, steals that device's own oldest voice.
+2. **A free voice.** The lowest-numbered free voice, minus the voices reserved for sound effects
+   (taken from the top: voice 7, then 6, and so on).
+3. **A steal.** From the lowest priority first, then voices in release, then the oldest note. A note
+   never steals from a device of higher priority; if nothing qualifies, it is dropped with a warning.
 
 ## When a voice is free again
 

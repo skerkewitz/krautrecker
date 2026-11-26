@@ -44,3 +44,38 @@ where per-line snapshots would duplicate it.
 `W`, `E`, `H` and `Y` change the magnitude of the main and echo volume but keep each side's sign, so a
 phase inversion set in the Hardware view survives a fade. Freezing the echo (`Z00`) stops writes to the
 echo buffer, which then repeats what it holds.
+
+## Every effect and what its byte means
+
+The byte is written as two hex digits. Where the table speaks of *x* and *y*, it means the high and the
+low digit: `A40` slides the volume up by 4 per tick, `A04` down by 4. "Memory" marks the effects for
+which `00` repeats the last non-zero value in the same column.
+
+| Letter | Effect | Group | Value | Memory |
+| --- | --- | --- | --- | --- |
+| `U` | slide up | note | value / 16 semitones per line | yes |
+| `D` | slide down | note | value / 16 semitones per line | yes |
+| `P` | portamento | note | glide to the cell's note at value / 16 semitones per line, without a new key-on | yes |
+| `V` | vibrato | note | x = depth in quarter semitones, y = period in units of 2 ticks | per digit |
+| `T` | tremolo | note | x = depth in steps of 8 volume units, y = period in units of 2 ticks | per digit |
+| `A` | volume slide | note | x = up per tick, y = down per tick | yes |
+| `L` | pan slide | note | x = right per tick, y = left per tick | yes |
+| `C` | cut | note | release the note after value ticks | no |
+| `R` | retrigger | note | key the note on again every value ticks | yes |
+| `G` | GAIN | note | switch the sounding note to this raw GAIN byte; the next note uses the device envelope again | no |
+| `N` | noise | note | `00`–`1F` switch the note to noise at that noise clock, `20`–`FF` switch noise off | no |
+| `M` | track volume | track | set the track volume, `00`–`7F` | no |
+| `K` | track volume slide | track | x = up per tick, y = down per tick | yes |
+| `X` | track pan | track | set the track pan, `00`–`7F`, `40` is centre | no |
+| `F` | tempo | global | set the tempo in BPM, `20`–`FF` (32–255) | no |
+| `W` | main volume | global | set main volume on both sides, `00`–`7F` | no |
+| `H` | main volume slide | global | x = up per tick, y = down per tick | yes |
+| `E` | echo volume | global | set the echo return volume on both sides, `00`–`7F` | no |
+| `Y` | echo volume slide | global | x = up per tick, y = down per tick | yes |
+| `B` | echo feedback | global | set the echo feedback, read as signed (`80`–`FF` = −128 to −1) | no |
+| `Z` | echo write | global | `00` freezes the echo buffer, any other value enables writes again | no |
+
+Track effects last until the next scene starts, which resets the track to that scene's mix (see
+[song-model.md](song-model.md)). Global effects last until another effect changes the same value. The
+same meanings appear in the doc comment on `Effect` in `src/model/types.ts` and in the tracker's effect
+help (`src/ui/fxHelp.ts`), so a change to an effect updates all three.

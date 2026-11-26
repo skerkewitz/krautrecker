@@ -18,3 +18,51 @@ song view moves that position, so the device list follows, and opening the track
 there. Previews are drawn from the written cells (`src/ui/clipNotes.ts`), not from the IR, so they show
 what the composer wrote; the song view's tempo lane is the exception, because tempo comes from effects
 and only the compiler knows where they land.
+
+The tabs above the editor switch views, and Alt+1 to Alt+4 do the same from the keyboard. The full list
+of keys is in the app under ☰ → Keyboard shortcuts (`SHORTCUTS` in `src/ui/Workbench.tsx`), so it is
+kept in one place.
+
+## The scene grid is where clips are arranged
+
+The grid (`src/ui/SceneGrid.tsx`) has one row per track and one column per scene. Each cell shows the
+clip the track plays in that scene as a small preview, with ⛓ and a count when the clip is linked, and a
+mark when it is shorter than the scene and loops. The scene's header plays it looped and marks the
+scene the song loops back to.
+
+Selecting a cell opens its details on the right, where every edit of a slot happens:
+
+- **Which clip plays.** Pick another clip of the same track, a new empty clip, or none.
+  "Empty cell" removes the clip from this scene only; the clip itself stays, listed as unused on the
+  track until it is deleted there.
+- **The clip itself.** Its name and length. A linked clip lists the scenes it plays in, and "Make
+  unique" gives this scene its own copy.
+- **The mix in this scene.** Volume, pan and transpose. A value that differs from the track's own is
+  highlighted and stored as a slot override (see [song-model.md](song-model.md)).
+
+Dragging a clip onto another cell of the same track links it there; with Alt or Ctrl it copies it
+instead. Dropped onto another track, it is always copied, because a clip belongs to one track. Double-click or Enter opens the cell in the tracker, and Delete empties it.
+
+New scenes made here are not part of the song until they are inserted in the order list. A scene's
+length can change at any time: clips that fill the scene and play nowhere else follow the new length,
+while shorter or linked clips keep theirs and loop or are cut.
+
+## The song view shows the order list as a timeline
+
+The song view (`src/ui/SongView.tsx`) draws each order entry as a section with its clip blocks per
+track; repeats of a clip that loops inside its scene are dashed. Above the tracks run the chords, the
+keys and a tempo curve, and the loop point is marked. Clicking the ruler plays from that bar, and a
+double-click on a section or a block opens it in the tracker.
+
+The buttons above the timeline edit the order list: move the selected section earlier or later, remove
+it (the scene itself stays), insert a scene after it, and set it as the loop point. The order list in
+the left sidebar edits the same list and also creates, copies and deletes scenes.
+
+## The tracker edits one scene at a time
+
+The tracker (`src/ui/SceneEditor.tsx`) shows the current scene with one column group per song track. It
+writes into the clips the scene plays, so typing into a linked clip changes every scene that plays it;
+the track header says so with ⛓ and the number of scenes, and clicking ⛓ makes the clip unique. Lines
+past the end of a shorter clip repeat its start and are dimmed; typing on them edits the clip's own
+line. The header also shows the mix this scene starts the track with, and the scene bar below sets the
+scene's length.

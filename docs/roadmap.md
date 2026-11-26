@@ -1,4 +1,8 @@
-# Known gaps
+# Known gaps and next steps
+
+This document lists what the prototype leaves open: gaps that are known and accepted for now, and the
+next steps already identified. A gap that gets fixed is removed here and its behaviour described in the
+topic document it belongs to.
 
 ## Known gaps in this prototype
 
@@ -20,3 +24,18 @@ These are open on purpose, so that the prototype stays small:
   echo changes made by effects in the song. A pitch-modulated device played live sounds unmodulated
   unless its source device is also sounding.
 - Global events carry no source reference, so the IR view cannot jump from them to their cell.
+- In the tracker, a track with one note column is too narrow for its clip name, which is cut off. The
+  scene grid shows the full name.
+- The scene grid scrolls sideways once a song has more scenes than fit the window; it has no zoom.
+
+## Next steps
+
+These follow from the move to clips and scenes and are not started yet:
+
+- **Edit effects in the piano roll.** Effects are shown there but edited in the tracker. Drawing
+  continuous effects (slides, volume and pan slides) as curves in a lane would make them readable at a
+  glance.
+- **Show the pitch as played.** A lane that draws each note's real pitch from the IR, with glides,
+  vibrato and arpeggios, so the composer sees what the device rules made of the written notes.
+- **Launch scenes live.** Trigger scenes from the grid while the song plays, as on Maschine, switching
+  at the next bar.
