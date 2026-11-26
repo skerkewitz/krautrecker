@@ -1,6 +1,7 @@
 import { engine } from '../audio/engine';
 import { buildSample } from '../brr/sampleBuild';
 import { liveSetupFor } from '../dsp/live';
+import { silentTracks } from '../model/song';
 import type { Project } from '../model/types';
 import { liveDeviceId, store } from './store';
 
@@ -12,6 +13,7 @@ export function syncEngine(): void {
   const s = store.getState();
   const p = s.project;
   engine.setSamples(p.samples.map((x) => buildSample(x)));
+  engine.setSilent(silentTracks(p));
   // Live play needs devices, samples, timing and echo; resend only when one of them changed.
   if (!liveFor || liveFor.devices !== p.devices || liveFor.samples !== p.samples || liveFor.timing !== p.timing || liveFor.seed !== p.seed || liveFor.hardware !== p.hardware) {
     liveFor = { devices: p.devices, samples: p.samples, timing: p.timing, seed: p.seed, hardware: p.hardware };

@@ -28,7 +28,12 @@ import {
   setSceneLines,
   setSlotMix,
   setTrackDevice,
+  toggleMute,
+  toggleSolo,
+  unmuteAll,
+  unsoloAll,
 } from './sceneEdit';
+import { silentTracks } from '../model/song';
 
 /**
  * Two 16-line scenes on two tracks. Track 0 (drums) plays a one-bar (4-line) clip linked into both
@@ -117,6 +122,37 @@ describe('editing cells', () => {
     p = setCell(p, 'scn_2', 0, 0, 0, () => ({ note: 49 }));
     expect(clipOf(p, 0, 0).cells[0][0]).toEqual({ note: 36 });
     expect(clipOf(p, 0, 1).cells[0][0]).toEqual({ note: 49 });
+  });
+});
+
+describe('mute and solo', () => {
+  it('silence muted tracks, and while anything is soloed every track that is not', () => {
+    let p = toggleMute(song(), 0);
+    expect(silentTracks(p)).toEqual([0]);
+    p = toggleSolo(p, 1);
+    expect(silentTracks(p)).toEqual([0]);
+    // Mute wins over solo.
+    p = toggleSolo(p, 0);
+    expect(silentTracks(p)).toEqual([0]);
+    p = unmuteAll(p);
+    expect(silentTracks(p)).toEqual([]);
+    p = unsoloAll(p);
+    expect(p.tracks.every((t) => !t.solo && !t.mute)).toBe(true);
+  });
+
+  it('add solos by default, and an exclusive solo replaces them', () => {
+    let p = toggleSolo(toggleSolo(song(), 0), 1);
+    expect(p.tracks.map((t) => t.solo)).toEqual([true, true]);
+    p = toggleSolo(p, 1, true);
+    expect(p.tracks.map((t) => t.solo)).toEqual([false, true]);
+    // An exclusive solo on the only soloed track clears it.
+    p = toggleSolo(p, 1, true);
+    expect(p.tracks.map((t) => t.solo)).toEqual([false, false]);
+  });
+
+  it('hold for the whole song and leave the compiled IR alone', () => {
+    const p = toggleSolo(toggleMute(song(), 1), 0);
+    expect(JSON.stringify(compileSong(p))).toBe(JSON.stringify(compileSong(song())));
   });
 });
 

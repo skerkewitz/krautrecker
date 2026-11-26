@@ -11,7 +11,7 @@ about to change:
 | Document | What it answers |
 | --- | --- |
 | [architecture.md](architecture.md) | How data flows from the project to sound, and which document covers each step |
-| [song-model.md](song-model.md) | Tracks, clips, scenes, the order list, linked clips, track mix and slot overrides, harmony |
+| [song-model.md](song-model.md) | Tracks, clips, scenes, the order list, linked clips, track mix and slot overrides, mute and solo, harmony |
 | [file-format.md](file-format.md) | What the project file holds and leaves out; schema versions and migrations |
 | [effects.md](effects.md) | Every effect and its byte; how effects are resolved; global effects and the loop point |
 | [devices-and-samples.md](devices-and-samples.md) | Samples, devices, zones and modes; synth devices and their waveforms; BRR encoding and loop alignment |

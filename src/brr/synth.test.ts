@@ -90,7 +90,7 @@ describe('synth devices in the compiler', () => {
     const notes = [24, 30, 41, 47, 55, 60, 66, 71, 79, 90, 100, 107];
     const p = fixture([], () => {}, notes.length);
     const { project, deviceId } = createSynthDevice(p, 'Saw', SYNTH_PRESETS[2].wave, { device: 'dev_saw', samples: SYNTH_ROOTS.map((r) => `smp_saw_${r}`) });
-    project.tracks = [{ id: 'trk_1', name: 'Saw', deviceId, volume: 127, pan: 0 }];
+    project.tracks = [{ id: 'trk_1', name: 'Saw', deviceId, volume: 127, pan: 0, mute: false, solo: false }];
     const cells = Array.from({ length: notes.length }, (_, l) => [{ note: notes[l] }]);
     project.clips = [{ id: 'clp_1', trackId: 'trk_1', name: '', lines: notes.length, noteColumns: 1, cells }];
     project.scenes = [{ ...project.scenes[0], lines: notes.length, slots: [{ trackId: 'trk_1', clipId: 'clp_1' }] }];

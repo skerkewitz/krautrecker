@@ -45,7 +45,9 @@ four-bar scene. A scene plays one clip per track, and the order list (the Song v
 A clip can play in several scenes: it is then linked (⛓ and the number of scenes in the track header),
 and editing it changes all of them; the ⛓ button gives the current scene its own copy. The track
 header's V, P and T set the volume, pan and transpose this scene starts the track with; values that
-differ from the track's own are highlighted. In the Song view, **Linked copy** duplicates a scene with
+differ from the track's own are highlighted. **M** and **S** on every track mute or solo it for the
+whole song (Ctrl-click on S solos that track alone), and **Unmute all** and **Unsolo all** in the toolbar
+clear them. In the Song view, **Linked copy** duplicates a scene with
 the same clips and **Copy** with copies of them.
 
 Tabs above the editor switch between three views (Alt+1 to Alt+3). **Scenes** shows the grid of

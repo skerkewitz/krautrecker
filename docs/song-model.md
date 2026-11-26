@@ -1,7 +1,8 @@
 # The song model
 
 This document describes how a song is put together: tracks, clips, scenes and the order list, how a
-scene sets each track's mix, and the harmony layer that sits on top without changing the sound. The
+scene sets each track's mix, mute and solo, and the harmony layer that sits on top without changing the
+sound. The
 types live in `src/model/types.ts`, the lookups in `src/model/song.ts`.
 
 ## A song is tracks, clips and scenes
@@ -54,6 +55,24 @@ second scene's slot volume, or an `M` on its first line.
 
 Transpose shifts notes before zone selection, so on a drum track it changes which drum plays. A
 device's fine tune adds cents to every note's pitch.
+
+## Mute and solo belong to the track and silence it in the player
+
+Mute and solo are switches on the song track (`Track.mute`, `Track.solo`), not on a scene's slot, so
+a track soloed while you work on one scene is still soloed when you play the song. They are saved with
+the project, as in Maschine, so a song reopens the way you left it. A track is silent when it is muted,
+or when any track is soloed and it is not. Solos add up, so several tracks can be soloed together;
+mute wins over solo, so a track that is both stays silent.
+
+The compiler ignores both switches. Mute and solo are a way of listening, not part of the music, so
+the IR, the IR view and the analysis command always cover the whole song. The player applies them
+instead: the sequencer writes volume 0 for the notes of silent tracks (`Sequencer.setSilent`), the same
+way the analysis renders stems. Their notes still take their voices, because removing them would hand
+those voices to other tracks and change what the audible tracks play; a muted modulator also keeps
+modulating, since pitch modulation reads a voice's output before its volume. A change takes effect at
+once, also on notes that are already sounding, and unmuting restores the volume those notes have in
+the IR. Notes played live on the keyboard or by MIDI are not muted, so a muted track's device can still
+be auditioned.
 
 ## Harmony is stated, not inferred
 

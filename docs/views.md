@@ -17,6 +17,12 @@ the views. That is where Maschine and Ableton put their clip editor, and for the
 and editing happen together. With the grid or the song view above and the roll below, clicking a clip
 shows its notes at once, and the tracker and the roll can show the same clip in two notations.
 
+Every track shows an **M** (mute) and an **S** (solo) button in all three views: in the scene grid's
+track column, beside the song view's lanes and in the tracker's track header. Ctrl-click on S solos
+that track alone. The toolbar's **Unmute all** and **Unsolo all** clear every mute or solo at once and
+show how many there are. A silent track fades in every view; why mute and solo work as they do is in
+[song-model.md](song-model.md).
+
 None of the views keeps a selection of its own. What is selected is always the tracker's position:
 the current scene, the order entry and the cursor track. Clicking a cell in the grid or a block in the
 song view moves that position, so the device list follows, and opening the tracker lands exactly

@@ -36,6 +36,7 @@ file from a newer version is refused with a message instead of being read wrongl
 | 2 → 3 | Key, chord markers and comments are added; old files get none. |
 | 3 → 4 | Patterns become scenes, their tracks become song tracks and clips. See below. |
 | 4 → 5 | Samples may be synth waveforms. Old samples are recorded audio and stay as they are; the step exists so that an older build refuses a file whose synths it would play as silence. |
+| 5 → 6 | Tracks get mute and solo, both switched off. |
 
 New fields with a neutral value, such as a device's surround or tremolo, need no step of their own:
 `normalize` adds them with values that leave the sound unchanged.

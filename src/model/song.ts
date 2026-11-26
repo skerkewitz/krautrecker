@@ -68,6 +68,19 @@ export function mixStart(track: Track, slot: Slot | undefined): TrackMixStart {
 }
 
 /** How many scenes use each clip, in project clip order. A clip used more than once is linked. */
+/**
+ * Tracks the player silences, by index: muted tracks, and while any track is soloed, every track
+ * that is not. Mute wins over solo, so a soloed track that is also muted stays silent.
+ */
+export function silentTracks(p: Project): number[] {
+  const soloing = p.tracks.some((t) => t.solo);
+  const out: number[] = [];
+  p.tracks.forEach((t, i) => {
+    if (t.mute || (soloing && !t.solo)) out.push(i);
+  });
+  return out;
+}
+
 export function clipUses(project: Project): Map<ClipId, number> {
   const uses = new Map<ClipId, number>(project.clips.map((c) => [c.id, 0]));
   for (const scene of project.scenes) {

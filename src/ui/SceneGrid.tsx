@@ -23,6 +23,7 @@ import {
   setTrackDevice,
   updateScene,
 } from './sceneEdit';
+import { MuteSolo, useSilent } from './MuteSolo';
 import { store, useStore } from './store';
 import { trackColor } from './theme';
 import { NumberInput } from './widgets';
@@ -146,18 +147,18 @@ function SceneHeader(props: { scene: Scene; index: number; current: boolean; pla
 
 function TrackLabel({ project, track, index, current }: { project: Project; track: Track; index: number; current: boolean }) {
   const device = project.devices.find((d) => d.id === track.deviceId);
+  const silent = useSilent(index);
   return (
-    <button
-      className={`sg-track${current ? ' current' : ''}`}
-      title={`Select track ${index + 1} in the current scene`}
-      onClick={() => selectSlot(store.getState().ui.currentSceneId, index)}
-    >
-      <span className="sg-chip" style={{ background: trackColor(index) }} />
-      <span className="sg-track-text">
-        <span className="sg-track-name">{track.name}</span>
-        <span className="sg-dim">{device ? `${device.name !== track.name ? `${device.name}, ` : ''}${device.mode}` : 'no device'}</span>
-      </span>
-    </button>
+    <div className={`sg-track${current ? ' current' : ''}${silent ? ' silent' : ''}`}>
+      <button className="sg-track-select" title={`Select track ${index + 1} in the current scene`} onClick={() => selectSlot(store.getState().ui.currentSceneId, index)}>
+        <span className="sg-chip" style={{ background: trackColor(index) }} />
+        <span className="sg-track-text">
+          <span className="sg-track-name">{track.name}</span>
+          <span className="sg-dim">{device ? `${device.name !== track.name ? `${device.name}, ` : ''}${device.mode}` : 'no device'}</span>
+        </span>
+      </button>
+      <MuteSolo index={index} />
+    </div>
   );
 }
 
@@ -168,6 +169,7 @@ function SlotCell(props: { project: Project; scene: Scene; track: Track; index: 
   const color = trackColor(index);
   const mode = project.devices.find((d) => d.id === track.deviceId)?.mode ?? null;
   const n = clip ? (uses.get(clip.id) ?? 0) : 0;
+  const silent = useSilent(index);
   const mods = [
     slot?.volume !== undefined ? `V${slot.volume}` : null,
     slot?.pan !== undefined ? `P${slot.pan}` : null,
@@ -201,7 +203,7 @@ function SlotCell(props: { project: Project; scene: Scene; track: Track; index: 
 
   return (
     <button
-      className={`sg-cell${clip ? '' : ' empty'}${selected ? ' selected' : ''}${inCurrentScene ? ' in-scene' : ''}`}
+      className={`sg-cell${clip ? '' : ' empty'}${selected ? ' selected' : ''}${inCurrentScene ? ' in-scene' : ''}${silent ? ' silent' : ''}`}
       style={clip ? { background: `${color}${inCurrentScene ? '30' : '1c'}`, borderColor: selected ? undefined : `${color}${inCurrentScene ? 'aa' : '55'}` } : undefined}
       aria-label={label}
       title={label}

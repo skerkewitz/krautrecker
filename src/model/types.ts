@@ -304,6 +304,12 @@ export interface Track {
   volume: number;
   /** Track pan -64..63, added to note pan. A scene slot may override it. */
   pan: number;
+  /**
+   * Mute and solo, for the whole song. They are monitoring, not music: the compiler ignores them
+   * and the player silences the track's voices, so the IR and the analysis stay complete.
+   */
+  mute: boolean;
+  solo: boolean;
 }
 
 /** A piece of one track's music: tracker cells with their own length. */

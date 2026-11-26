@@ -1,5 +1,6 @@
 import { playFromCursor, playScene, playSong, stop } from './actions';
 import { LayoutIcon } from './icons';
+import { MuteSoloClear } from './MuteSolo';
 import { setLayout, store, useStore } from './store';
 import { NumberInput } from './widgets';
 
@@ -36,6 +37,7 @@ export function Toolbar() {
           <input type="checkbox" checked={ui.follow} onChange={(e) => store.setUi({ follow: e.target.checked })} /> follow
         </label>
       </div>
+      <MuteSoloClear />
       <div className="group">
         <label title="Beats per minute">
           BPM <NumberInput value={project.timing.bpm} min={32} max={300} onChange={(v) => setTiming({ bpm: v }, 'bpm')} width={52} />

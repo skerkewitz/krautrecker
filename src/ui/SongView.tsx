@@ -7,6 +7,8 @@ import { lengthLabel } from './clipNotes';
 import { openInTracker, selectSlot } from './navigate';
 import { insertEntry, loopIndex, moveEntry, removeEntry } from './orderEdit';
 import { chordMarks, keySpans, laneBlocks, loopLine, songLines, songSections, tempoSteps } from './songLayout';
+import { silentTracks } from '../model/song';
+import { MuteSolo } from './MuteSolo';
 import { setLayout, store, useStore } from './store';
 import { trackColor } from './theme';
 
@@ -27,6 +29,7 @@ export function SongView() {
   const ir = useMemo(() => store.songIR(), [project]);
   const sections = useMemo(() => songSections(project), [project]);
   const lanes = useMemo(() => laneBlocks(project, sections), [project, sections]);
+  const silent = useMemo(() => silentTracks(project), [project]);
   const chords = useMemo(() => chordMarks(sections), [sections]);
   const keys = useMemo(() => keySpans(project, sections), [project, sections]);
   const tempo = useMemo(() => tempoSteps(ir), [ir]);
@@ -171,10 +174,11 @@ export function SongView() {
                 key={track.id}
                 label={
                   <>
-                    <span className="sg-chip" style={{ background: color }} /> {track.name}
+                    <span className="sg-chip" style={{ background: color }} /> <span className="sv-label-name">{track.name}</span>
+                    <MuteSolo index={ti} />
                   </>
                 }
-                className={`sv-lane${ti === ui.cursor.track ? ' current' : ''}`}
+                className={`sv-lane${ti === ui.cursor.track ? ' current' : ''}${silent.includes(ti) ? ' silent' : ''}`}
               >
                 {lanes[ti].map((b, i) => (
                   <button

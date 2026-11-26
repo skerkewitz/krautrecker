@@ -33,6 +33,8 @@ const MIGRATIONS: Record<number, Migration> = {
   // 4 -> 5: samples may be synth waveforms (`Sample.synth`). Old samples are recorded audio and
   // need nothing; the version only makes older builds refuse files they would play silent.
   4: (raw) => ({ ...raw, schemaVersion: 5 }),
+  // 5 -> 6: tracks get mute and solo; `normalize` adds them switched off.
+  5: (raw) => ({ ...raw, schemaVersion: 6 }),
 };
 
 interface OldTrack {

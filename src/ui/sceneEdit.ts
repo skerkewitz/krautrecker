@@ -308,6 +308,36 @@ export function renameTrack(p: Project, track: number, name: string): Project {
   return { ...p, tracks };
 }
 
+// ------------------------------------------------------------------ mute and solo
+
+/** Mute and solo hold for the whole song, so they live on the track, not on a scene's slot. */
+export function toggleMute(p: Project, track: number): Project {
+  const t = p.tracks[track];
+  if (!t) return p;
+  const tracks = p.tracks.slice();
+  tracks[track] = { ...t, mute: !t.mute };
+  return { ...p, tracks };
+}
+
+/**
+ * Solos are additive: soloing a second track lets both play. `exclusive` solos this track alone,
+ * clearing every other solo; on a track that already is the only solo, it clears that too.
+ */
+export function toggleSolo(p: Project, track: number, exclusive = false): Project {
+  const t = p.tracks[track];
+  if (!t) return p;
+  const only = exclusive && t.solo && p.tracks.every((x, i) => i === track || !x.solo);
+  return { ...p, tracks: p.tracks.map((x, i) => (i === track ? { ...x, solo: exclusive ? !only : !x.solo } : exclusive && x.solo ? { ...x, solo: false } : x)) };
+}
+
+export function unmuteAll(p: Project): Project {
+  return p.tracks.some((t) => t.mute) ? { ...p, tracks: p.tracks.map((t) => (t.mute ? { ...t, mute: false } : t)) } : p;
+}
+
+export function unsoloAll(p: Project): Project {
+  return p.tracks.some((t) => t.solo) ? { ...p, tracks: p.tracks.map((t) => (t.solo ? { ...t, solo: false } : t)) } : p;
+}
+
 /** Clips no scene plays. */
 export function unusedClips(p: Project): Clip[] {
   const uses = clipUses(p);

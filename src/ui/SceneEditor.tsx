@@ -38,6 +38,7 @@ import {
   updateScene,
   type SceneGrid,
 } from './sceneEdit';
+import { MuteSolo, useSilent } from './MuteSolo';
 import { Field, FIELD_COUNT, fxField, store, useStore } from './store';
 import { measureChar, prepareCanvas, theme } from './theme';
 import { NumberInput } from './widgets';
@@ -468,11 +469,12 @@ function TrackHeader({ grid, index, width, active }: { grid: SceneGrid; index: n
   const t = grid.tracks[index];
   const sceneId = grid.scene.id;
   const dev = devices.find((d) => d.id === t.track.deviceId);
+  const silent = useSilent(index);
   const clipTitle = t.clip
     ? `Clip "${t.clip.name}", ${t.clip.lines} lines${t.clip.lines < grid.scene.lines ? ' (loops in this scene)' : ''}${t.uses > 1 ? `, linked: plays in ${t.uses} scenes` : ''}`
     : 'No clip: type a note to start one';
   return (
-    <div className={`track-header${active ? ' active' : ''}`} style={{ width }} onMouseDown={() => t.track.deviceId && store.setUi({ selectedDeviceId: t.track.deviceId })}>
+    <div className={`track-header${active ? ' active' : ''}${silent ? ' silent' : ''}`} style={{ width }} onMouseDown={() => t.track.deviceId && store.setUi({ selectedDeviceId: t.track.deviceId })}>
       <div className="th-row">
         <span className="th-num" title={t.track.name}>
           {index + 1}
@@ -489,6 +491,7 @@ function TrackHeader({ grid, index, width, active }: { grid: SceneGrid; index: n
             </option>
           ))}
         </select>
+        <MuteSolo index={index} />
       </div>
       <div className="th-row">
         <span className={`th-clip${t.clip ? '' : ' none'}`} title={clipTitle}>

@@ -24,8 +24,37 @@ export class Sequencer {
   /** null = the loaded IR's loop point (follows recompiles while playing). */
   private loopStart: number | null = 0;
   private loop = false;
+  /** Mute and solo: tracks whose notes play at volume 0. */
+  private silent = new Set<number>();
+  /** Per voice, the track of its last key-on and the volume the IR last gave it. */
+  private owner: (number | null)[] = Array(8).fill(null);
+  private volume: [number, number][] = Array.from({ length: 8 }, () => [0, 0]);
 
   constructor(readonly dsp: SDsp) {}
+
+  /**
+   * Silences tracks by writing volume 0 for their notes, as the analysis stems do. Their notes
+   * still take their voices, so muting a track never changes what the other tracks play. A
+   * change applies at once, also to notes already sounding.
+   */
+  setSilent(tracks: number[]): void {
+    const next = new Set(tracks);
+    for (let v = 0; v < 8; v++) {
+      const t = this.owner[v];
+      if (t === null || this.silent.has(t) === next.has(t)) continue;
+      const [l, r] = next.has(t) ? [0, 0] : this.volume[v];
+      this.dsp.setVolume(v, l, r);
+    }
+    this.silent = next;
+  }
+
+  /** A voice event with mute applied, remembering what it would have set. */
+  private heard(voice: number, ev: VoiceEvent): VoiceEvent {
+    if (ev.type === 'keyOn') this.owner[voice] = ev.source.track;
+    if (ev.type !== 'keyOn' && ev.type !== 'setVolume') return ev;
+    this.volume[voice] = [ev.volL, ev.volR];
+    return this.silent.has(ev.source.track) ? { ...ev, volL: 0, volR: 0 } : ev;
+  }
 
   load(ir: IR): void {
     const byTick: TickEvent[][] = Array.from({ length: ir.totalTicks }, () => []);
@@ -121,7 +150,7 @@ export class Sequencer {
         this.applyGlobal(e.ev);
         continue;
       }
-      applyVoiceEvent(this.dsp, e.voice, e.ev);
+      applyVoiceEvent(this.dsp, e.voice, this.heard(e.voice, e.ev));
     }
     this.tick++;
     this.frac += this.samplesPerTick;
