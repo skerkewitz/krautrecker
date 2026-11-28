@@ -1,13 +1,14 @@
 import { blockToText, tryTextToBlock } from '../io/patternText';
 import { clamp, FX_BY_LETTER } from '../model/notes';
-import { NOTE_CUT, NOTE_OFF, type Cell, type Effect, type Pattern } from '../model/types';
-import { clonePatternCells, currentPattern, Field, FIELD_COUNT, fxField, store, setCell, updatePattern, type Cursor, type Selection } from './store';
-import { commentsAfterLineDelete, commentsAfterLineInsert } from './harmonyEdit';
+import { NOTE_CUT, NOTE_OFF, type Cell, type Effect } from '../model/types';
+import { deleteLine, insertLine as insertClipLine, setCell, setCells, type CellChange, type SceneGrid } from './sceneEdit';
+import { currentGrid, Field, FIELD_COUNT, fxField, store, type Cursor, type Selection } from './store';
 import { readClipboardText, writeClipboardText } from './systemClipboard';
 
 /**
- * Pattern editing operations used by the keyboard and MIDI handlers. They read and write the
- * store; the pattern editor component only translates events into these calls.
+ * Tracker editing operations used by the keyboard and MIDI handlers. They read the current scene
+ * grid and write through the scene edits, so every change lands in the right clip; the editor
+ * component only translates events into these calls.
  */
 
 /** FT2-style piano layout by physical key (KeyboardEvent.code), so QWERTZ and AZERTY work too. */
@@ -25,27 +26,27 @@ export function keyToNote(code: string, octave: number): number | null {
   return n >= 0 && n <= 127 ? n : null;
 }
 
-/** Flat column positions (track, column) of a pattern, left to right. */
-export function flatColumns(pat: Pattern): { track: number; column: number }[] {
+/** Flat column positions (track, column) of a scene grid, left to right. */
+export function flatColumns(grid: SceneGrid): { track: number; column: number }[] {
   const out: { track: number; column: number }[] = [];
-  pat.tracks.forEach((t, track) => {
+  grid.tracks.forEach((t, track) => {
     for (let column = 0; column < t.noteColumns; column++) out.push({ track, column });
   });
   return out;
 }
 
-function flatIndex(pat: Pattern, track: number, column: number): number {
-  return flatColumns(pat).findIndex((f) => f.track === track && f.column === column);
+function flatIndex(grid: SceneGrid, track: number, column: number): number {
+  return flatColumns(grid).findIndex((f) => f.track === track && f.column === column);
 }
 
-export function selectionRect(pat: Pattern, sel: Selection) {
-  const a = flatIndex(pat, sel.anchor.track, sel.anchor.column);
-  const b = flatIndex(pat, sel.head.track, sel.head.column);
+export function selectionRect(grid: SceneGrid, sel: Selection) {
+  const a = flatIndex(grid, sel.anchor.track, sel.anchor.column);
+  const b = flatIndex(grid, sel.head.track, sel.head.column);
   return {
     col0: Math.max(0, Math.min(a, b)),
     col1: Math.max(a, b),
     line0: Math.max(0, Math.min(sel.anchor.line, sel.head.line)),
-    line1: Math.min(pat.lines - 1, Math.max(sel.anchor.line, sel.head.line)),
+    line1: Math.min(grid.scene.lines - 1, Math.max(sel.anchor.line, sel.head.line)),
   };
 }
 
@@ -53,13 +54,14 @@ export function selectionRect(pat: Pattern, sel: Selection) {
 
 export function moveCursor(dLine: number, dField: number, extend = false): void {
   const s = store.getState();
-  const pat = currentPattern(s);
-  if (!pat || pat.tracks.length === 0) return;
+  const grid = currentGrid(s);
+  if (!grid || grid.tracks.length === 0) return;
   let { track, column, field, line } = s.ui.cursor;
-  if (dLine !== 0) line = (((line + dLine) % pat.lines) + pat.lines) % pat.lines;
+  const lines = grid.scene.lines;
+  if (dLine !== 0) line = (((line + dLine) % lines) + lines) % lines;
   if (dField !== 0) {
-    const flat = flatColumns(pat);
-    let fi = flatIndex(pat, track, column) * FIELD_COUNT + field + dField;
+    const flat = flatColumns(grid);
+    let fi = flatIndex(grid, track, column) * FIELD_COUNT + field + dField;
     const total = flat.length * FIELD_COUNT;
     fi = ((fi % total) + total) % total;
     const f = flat[Math.floor(fi / FIELD_COUNT)];
@@ -83,9 +85,9 @@ export function setCursor(cursor: Cursor, extend = false): void {
 
 export function jumpTrack(delta: number): void {
   const s = store.getState();
-  const pat = currentPattern(s);
-  if (!pat || pat.tracks.length === 0) return;
-  const n = pat.tracks.length;
+  const grid = currentGrid(s);
+  if (!grid || grid.tracks.length === 0) return;
+  const n = grid.tracks.length;
   const track = (((s.ui.cursor.track + delta) % n) + n) % n;
   setCursor({ ...s.ui.cursor, track, column: 0, field: 0 });
 }
@@ -100,7 +102,7 @@ function advance(): void {
 export function enterNote(note: number | typeof NOTE_OFF | typeof NOTE_CUT): void {
   const s = store.getState();
   const c = s.ui.cursor;
-  store.update((p) => setCell(p, s.ui.currentPatternId, c.track, c.line, c.column, (cell) => ({ ...(cell ?? {}), note })));
+  store.update((p) => setCell(p, s.ui.currentSceneId, c.track, c.line, c.column, (cell) => ({ ...(cell ?? {}), note })));
   advance();
 }
 
@@ -114,7 +116,7 @@ export function enterChar(ch: string): boolean {
     const type = FX_BY_LETTER[upper];
     if (!type) return false;
     store.update((p) =>
-      setCell(p, s.ui.currentPatternId, c.track, c.line, c.column, (cell) => ({
+      setCell(p, s.ui.currentSceneId, c.track, c.line, c.column, (cell) => ({
         ...(cell ?? {}),
         fx: withEffect(cell?.fx, fxf.index, { type, value: cell?.fx?.[fxf.index]?.value ?? 0 }),
       })),
@@ -153,7 +155,7 @@ export function enterChar(ch: string): boolean {
     }
     return next;
   };
-  store.update((p) => setCell(p, s.ui.currentPatternId, c.track, c.line, c.column, apply));
+  store.update((p) => setCell(p, s.ui.currentSceneId, c.track, c.line, c.column, apply));
   advance();
   return true;
 }
@@ -176,7 +178,7 @@ export function clearAtCursor(): void {
   }
   const c = s.ui.cursor;
   store.update((p) =>
-    setCell(p, s.ui.currentPatternId, c.track, c.line, c.column, (cell) => {
+    setCell(p, s.ui.currentSceneId, c.track, c.line, c.column, (cell) => {
       if (!cell) return null;
       const next = { ...cell };
       if (c.field === Field.Note) {
@@ -200,16 +202,7 @@ export function clearAtCursor(): void {
 export function insertLine(): void {
   const s = store.getState();
   const { track, line } = s.ui.cursor;
-  store.update((p) =>
-    updatePattern(p, s.ui.currentPatternId, (pat) => {
-      const next = clonePatternCells(pat);
-      const t = next.tracks[track];
-      if (!t) return pat;
-      t.cells.splice(line, 0, Array.from({ length: t.noteColumns }, () => null));
-      t.cells.length = pat.lines;
-      return commentsAfterLineInsert(next, track, line);
-    }),
-  );
+  store.update((p) => insertClipLine(p, s.ui.currentSceneId, track, line));
 }
 
 /** Deletes the line above the cursor in the cursor's track, pulling the rest up. */
@@ -217,16 +210,7 @@ export function backspaceLine(): void {
   const s = store.getState();
   const { track, line } = s.ui.cursor;
   if (line === 0) return;
-  store.update((p) =>
-    updatePattern(p, s.ui.currentPatternId, (pat) => {
-      const next = clonePatternCells(pat);
-      const t = next.tracks[track];
-      if (!t) return pat;
-      t.cells.splice(line - 1, 1);
-      t.cells.push(Array.from({ length: t.noteColumns }, () => null));
-      return commentsAfterLineDelete(next, track, line - 1);
-    }),
-  );
+  store.update((p) => deleteLine(p, s.ui.currentSceneId, track, line - 1));
   moveCursor(-1, 0);
 }
 
@@ -236,17 +220,17 @@ let clipboard: (Cell | null)[][] | null = null;
 
 export function copySelection(): boolean {
   const s = store.getState();
-  const pat = currentPattern(s);
-  if (!pat) return false;
+  const grid = currentGrid(s);
+  if (!grid) return false;
   const sel = s.ui.selection ?? { anchor: s.ui.cursor, head: s.ui.cursor };
-  const r = selectionRect(pat, sel);
-  const flat = flatColumns(pat);
+  const r = selectionRect(grid, sel);
+  const flat = flatColumns(grid);
   clipboard = [];
   for (let l = r.line0; l <= r.line1; l++) {
     const row: (Cell | null)[] = [];
     for (let fc = r.col0; fc <= r.col1; fc++) {
       const { track, column } = flat[fc];
-      const cell = pat.tracks[track].cells[l]?.[column] ?? null;
+      const cell = grid.tracks[track].cells[l]?.[column] ?? null;
       row.push(cell ? structuredClone(cell) : null);
     }
     clipboard.push(row);
@@ -263,22 +247,15 @@ export function copySelection(): boolean {
 
 export function deleteSelection(): void {
   const s = store.getState();
-  const pat = currentPattern(s);
-  if (!pat || !s.ui.selection) return;
-  const r = selectionRect(pat, s.ui.selection);
-  const flat = flatColumns(pat);
-  store.update((p) =>
-    updatePattern(p, pat.id, (pt) => {
-      const next = clonePatternCells(pt);
-      for (let l = r.line0; l <= r.line1; l++) {
-        for (let fc = r.col0; fc <= r.col1; fc++) {
-          const { track, column } = flat[fc];
-          next.tracks[track].cells[l][column] = null;
-        }
-      }
-      return next;
-    }),
-  );
+  const grid = currentGrid(s);
+  if (!grid || !s.ui.selection) return;
+  const r = selectionRect(grid, s.ui.selection);
+  const flat = flatColumns(grid);
+  const changes: CellChange[] = [];
+  for (let l = r.line0; l <= r.line1; l++) {
+    for (let fc = r.col0; fc <= r.col1; fc++) changes.push({ ...flat[fc], line: l, cell: null });
+  }
+  store.update((p) => setCells(p, grid.scene.id, changes));
 }
 
 export function cutSelection(): void {
@@ -291,37 +268,33 @@ export function cutSelection(): void {
  */
 export async function paste(): Promise<void> {
   const s = store.getState();
-  const patternId = s.ui.currentPatternId;
+  const sceneId = s.ui.currentSceneId;
   const cursor = s.ui.cursor;
   const text = await readClipboardText();
   const data = (text === null ? null : tryTextToBlock(text)?.cells) ?? clipboard;
-  const pat = store.getState().project.patterns.find((p) => p.id === patternId);
-  if (!pat || !data) return;
-  const flat = flatColumns(pat);
-  const start = flatIndex(pat, cursor.track, cursor.column);
+  const after = store.getState();
+  const grid = after.ui.currentSceneId === sceneId ? currentGrid(after) : undefined;
+  if (!grid || !data) return;
+  const flat = flatColumns(grid);
+  const start = flatIndex(grid, cursor.track, cursor.column);
   if (start < 0) return;
-  store.update((p) =>
-    updatePattern(p, pat.id, (pt) => {
-      const next = clonePatternCells(pt);
-      data.forEach((row, dl) => {
-        const l = cursor.line + dl;
-        if (l >= pt.lines) return;
-        row.forEach((cell, dc) => {
-          const f = flat[start + dc];
-          if (!f) return;
-          next.tracks[f.track].cells[l][f.column] = cell ? structuredClone(cell) : null;
-        });
-      });
-      return next;
-    }),
-  );
+  const changes: CellChange[] = [];
+  data.forEach((row, dl) => {
+    const line = cursor.line + dl;
+    if (line >= grid.scene.lines) return;
+    row.forEach((cell, dc) => {
+      const f = flat[start + dc];
+      if (f) changes.push({ ...f, line, cell });
+    });
+  });
+  store.update((p) => setCells(p, sceneId, changes));
 }
 
 export function selectAllInTrack(): void {
   const s = store.getState();
-  const pat = currentPattern(s);
-  if (!pat) return;
+  const grid = currentGrid(s);
+  if (!grid) return;
   const t = s.ui.cursor.track;
-  const cols = pat.tracks[t]?.noteColumns ?? 1;
-  store.setUi({ selection: { anchor: { track: t, column: 0, line: 0 }, head: { track: t, column: cols - 1, line: pat.lines - 1 } } });
+  const cols = grid.tracks[t]?.noteColumns ?? 1;
+  store.setUi({ selection: { anchor: { track: t, column: 0, line: 0 }, head: { track: t, column: cols - 1, line: grid.scene.lines - 1 } } });
 }

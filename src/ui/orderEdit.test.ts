@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { loopAfterInsert, loopAfterRemove, loopAfterSwap } from './orderEdit';
+import { emptyProject } from '../model/defaults';
+import { insertEntry, loopAfterInsert, loopAfterRemove, loopAfterSwap, moveEntry, removeEntry } from './orderEdit';
 
 describe('loop point follows order list edits', () => {
   it('inserting before or at the loop entry shifts it', () => {
@@ -28,5 +29,21 @@ describe('loop point follows order list edits', () => {
     expect(loopAfterInsert(0, 0)).toBe(0);
     expect(loopAfterRemove(0, [false, true])).toBe(0);
     expect(loopAfterSwap(0, 0, 1)).toBe(0);
+  });
+});
+
+describe('order list edits', () => {
+  const song = () => ({ ...emptyProject(), order: ['a', 'b', 'c', 'd'], loopOrderIndex: 2 });
+
+  it('inserts, removes and moves entries, keeping the loop point on its entry', () => {
+    expect(insertEntry(song(), 1, 'x')).toMatchObject({ order: ['a', 'x', 'b', 'c', 'd'], loopOrderIndex: 3 });
+    expect(removeEntry(song(), 0)).toMatchObject({ order: ['b', 'c', 'd'], loopOrderIndex: 1 });
+    expect(moveEntry(song(), 2, 1)).toMatchObject({ order: ['a', 'b', 'd', 'c'], loopOrderIndex: 3 });
+  });
+
+  it('ignores moves and removals outside the list', () => {
+    const p = song();
+    expect(moveEntry(p, 0, -1)).toBe(p);
+    expect(removeEntry(p, 9)).toBe(p);
   });
 });

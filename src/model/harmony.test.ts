@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProject, newPattern } from './defaults';
+import { emptyProject, newScene } from './defaults';
 import { chordsBySongLine, keyName, parseChord, scaleDegree, scalePitchClasses } from './harmony';
 
 const pcs = (s: Set<number>) => [...s].sort((a, b) => a - b);
@@ -40,13 +40,13 @@ describe('chord symbols', () => {
 });
 
 describe('chord markers along the song', () => {
-  it('hold until the next marker, also across pattern boundaries', () => {
+  it('hold until the next marker, also across scene boundaries', () => {
     const p = emptyProject();
-    const a = newPattern('A', 4, [], 'a');
-    const b = newPattern('B', 4, [], 'b');
+    const a = newScene('A', 4, [], 'a');
+    const b = newScene('B', 4, [], 'b');
     a.chords = [{ line: 2, symbol: 'Am' }];
     b.chords = [{ line: 1, symbol: 'G' }];
-    p.patterns = [a, b];
+    p.scenes = [a, b];
     p.order = ['a', 'b'];
     expect(chordsBySongLine(p).map((c) => c?.symbol ?? '-')).toEqual(['-', '-', 'Am', 'Am', 'Am', 'G', 'G', 'G']);
   });

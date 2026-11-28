@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeBrr } from '../brr/brr';
 import { buildSample } from '../brr/sampleBuild';
 import { compileSong } from '../compiler/compile';
-import { device, fixture } from '../compiler/fixtures';
-import { newPattern, newTrack } from '../model/defaults';
+import { addScene, device, fixture } from '../compiler/fixtures';
 import type { Cell, EffectType, Project } from '../model/types';
 import { SDsp } from './sdsp';
 import { Sequencer } from './sequencer';
@@ -12,16 +11,14 @@ import { Sequencer } from './sequencer';
 
 const fx = (type: EffectType, value: number): Cell => ({ fx: [{ type, value }] });
 
-/** A song of patterns, one track each; `cells` per pattern as [line, cell]. */
-function song(patterns: { lines: number; cells: [number, Cell][] }[], patch: (p: Project) => void = () => {}): Project {
+/** A song of scenes, one clip each on one track; `cells` per scene as [line, cell]. */
+function song(scenes: { lines: number; cells: [number, Cell][] }[], patch: (p: Project) => void = () => {}): Project {
   const d = device('pad', 'poly');
   return fixture([{ device: d, cells: [] }], (p) => {
-    p.patterns = patterns.map((spec, i) => {
-      const pat = newPattern(`P${i}`, spec.lines, [newTrack(d.id, 1, spec.lines)], `pat_${i}`);
-      for (const [line, cell] of spec.cells) pat.tracks[0].cells[line][0] = cell;
-      return pat;
-    });
-    p.order = p.patterns.map((x) => x.id);
+    p.scenes = [];
+    p.clips = [];
+    scenes.forEach((spec, i) => addScene(p, `scn_${i}`, spec.lines, [{ track: 0, cells: spec.cells.map(([line, cell]) => [line, 0, cell]) }]));
+    p.order = p.scenes.map((x) => x.id);
     patch(p);
   });
 }
@@ -76,7 +73,7 @@ describe('song loop point', () => {
     expect(seq.tick).toBe(25);
   });
 
-  it('an explicit loop start still wins (pattern play)', () => {
+  it('an explicit loop start still wins (scene play)', () => {
     const { seq, ir } = sequencer(twoParts());
     seq.play(ir.totalTicks - 1, 0, true);
     run(seq, 320 + 640);

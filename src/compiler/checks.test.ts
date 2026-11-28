@@ -138,7 +138,7 @@ describe('detune', () => {
 });
 
 describe('chord clashes and notes outside the key', () => {
-  const chords = (...markers: [number, string][]) => (p: Project) => (p.patterns[0].chords = markers.map(([line, symbol]) => ({ line, symbol })));
+  const chords = (...markers: [number, string][]) => (p: Project) => (p.scenes[0].chords = markers.map(([line, symbol]) => ({ line, symbol })));
   const one = (cells: [number, number, Cell][], patch: (p: Project) => void, columns = 1) =>
     compileSong(fixture([{ device: device('lead', 'poly', { maxVoices: 4 }), columns, cells }], patch));
 
@@ -179,16 +179,16 @@ describe('chord clashes and notes outside the key', () => {
     ).toEqual([]);
   });
 
-  it('uses the pattern key over the song key', () => {
+  it('uses the scene key over the song key', () => {
     const ir = one([[0, 0, { note: 66 }]], (p) => {
       p.key = { root: 0, mode: 'major' };
-      p.patterns[0].key = { root: 7, mode: 'major' };
+      p.scenes[0].key = { root: 7, mode: 'major' };
     });
     expect(music(ir)).toEqual([]);
   });
 
-  it('gives one hint per pattern, track and line', () => {
-    // Two clashing notes on one line, and the pattern played twice.
+  it('gives one hint per scene, track and line', () => {
+    // Two clashing notes on one line, and the scene played twice.
     const ir = one(
       [
         [0, 0, { note: 61 }],
@@ -196,7 +196,7 @@ describe('chord clashes and notes outside the key', () => {
       ],
       (p) => {
         chords([0, 'C'])(p);
-        p.order = [p.patterns[0].id, p.patterns[0].id];
+        p.order = [p.scenes[0].id, p.scenes[0].id];
       },
       2,
     );
@@ -260,7 +260,7 @@ describe('register crowding', () => {
     expect(pair(held(0, 60, 8), held(0, 61, 8), true)).toEqual([]);
   });
 
-  it('reports a track pair once per pattern', () => {
+  it('reports a track pair once per scene', () => {
     const ir = compileSong(
       fixture([
         { device: device('pad', 'poly'), cells: held(0, 60, 15) },

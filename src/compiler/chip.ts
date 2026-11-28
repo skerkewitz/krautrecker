@@ -156,26 +156,30 @@ export class ChipVoices {
     private readonly describe: (n: LogicalNote) => string,
   ) {}
 
-  /** A note just got voice `v` and its key-on was sent. */
-  assigned(alloc: VoiceAllocator, note: LogicalNote, v: number, tick: number): void {
+  /** A note just got voice `v` (`second`: as its PWM pair's second voice) and its key-on was sent. */
+  assigned(alloc: VoiceAllocator, note: LogicalNote, v: number, tick: number, second = false): void {
+    // The second voice of a PWM pair takes neither noise nor pitch modulation; it only clears
+    // what the voice's previous note left set.
+    const noise = second ? undefined : note.noise;
+    const pitchModSource = second ? undefined : note.pitchModSource;
     const source = note.keyOn.source;
-    if (note.noise !== undefined) {
-      this.sink.voice(v, { tick, type: 'noise', enabled: true, clock: note.noise, source });
+    if (noise !== undefined) {
+      this.sink.voice(v, { tick, type: 'noise', enabled: true, clock: noise, source });
       this.noise[v] = true;
-      this.clock[v] = note.noise;
-      this.writeClock(alloc, note, v, note.noise, tick);
+      this.clock[v] = noise;
+      this.writeClock(alloc, note, v, noise, tick);
     } else if (this.noise[v]) {
       this.sink.voice(v, { tick, type: 'noise', enabled: false, source });
       this.noise[v] = false;
     }
 
     const modulator = v >= 1 ? alloc.noteAt(v - 1, tick) : null;
-    if (note.pitchModSource && modulator?.deviceId === note.pitchModSource) {
+    if (pitchModSource && modulator?.deviceId === pitchModSource) {
       this.sink.voice(v, { tick, type: 'pitchMod', enabled: true, source });
       this.pmon[v] = true;
     } else {
       this.setPmon(v, false, tick, source);
-      if (note.pitchModSource) {
+      if (pitchModSource) {
         this.report(`pmod:${note.id}`, {
           kind: 'pitchModUnavailable',
           severity: 'warning',

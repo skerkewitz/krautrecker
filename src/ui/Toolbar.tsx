@@ -1,5 +1,6 @@
-import { playFromCursor, playPattern, playSong, stop } from './actions';
+import { playFromCursor, playScene, playSong, stop } from './actions';
 import { LayoutIcon } from './icons';
+import { MuteSoloClear } from './MuteSolo';
 import { setLayout, store, useStore } from './store';
 import { NumberInput } from './widgets';
 
@@ -20,8 +21,8 @@ export function Toolbar() {
         <button className={ui.playing && ui.playMode === 'song' ? 'on' : ''} onClick={() => void playSong(0)} title="Play song (Space)">
           ▶ Song
         </button>
-        <button className={ui.playing && ui.playMode === 'pattern' ? 'on' : ''} onClick={() => void playPattern(0)} title="Play pattern, looped (Shift+Space)">
-          ▶ Pattern
+        <button className={ui.playing && ui.playMode === 'scene' ? 'on' : ''} onClick={() => void playScene(0)} title="Play scene, looped (Shift+Space)">
+          ▶ Scene
         </button>
         <button onClick={() => void playFromCursor()} title="Play from the cursor line (Enter)">
           ▶ Cursor
@@ -36,6 +37,7 @@ export function Toolbar() {
           <input type="checkbox" checked={ui.follow} onChange={(e) => store.setUi({ follow: e.target.checked })} /> follow
         </label>
       </div>
+      <MuteSoloClear />
       <div className="group">
         <label title="Beats per minute">
           BPM <NumberInput value={project.timing.bpm} min={32} max={300} onChange={(v) => setTiming({ bpm: v }, 'bpm')} width={52} />

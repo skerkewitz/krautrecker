@@ -24,9 +24,9 @@ describe('device for live notes (MIDI and keyboard)', () => {
     expect(liveDeviceId(store.getState())).toBe('dev_pad');
   });
 
-  it('playback following a new pattern does not override the selection', () => {
+  it('playback following a new scene does not override the selection', () => {
     store.setUi({ selectedDeviceId: 'dev_arp' });
-    store.setUi({ currentPatternId: 'pat_b', orderIndex: 2, playTick: 800 });
+    store.setUi({ currentSceneId: 'pat_b', orderIndex: 2, playTick: 800 });
     expect(liveDeviceId(store.getState())).toBe('dev_arp');
   });
 });

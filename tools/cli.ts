@@ -1,13 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { parseProject } from '../src/io/projectFile';
 import { demoProject } from '../src/model/demoSong';
+import { DEMOS, demoById } from '../src/model/demos';
 import type { Project } from '../src/model/types';
 
 /** Shared helpers of the command-line tools. */
 
-/** A project file path, or "demo" for the built-in demo song. */
+/** A project file path, "demo" for the built-in demo song, or "demo:<id>" for one of the demos. */
 export function loadProject(arg: string): Project {
   if (arg === 'demo') return demoProject();
+  if (arg.startsWith('demo:')) {
+    const demo = demoById(arg.slice(5));
+    if (!demo) throw new Error(`no demo "${arg.slice(5)}"; there are ${DEMOS.map((d) => d.id).join(', ')}`);
+    return demo.make();
+  }
   return parseProject(readFileSync(arg, 'utf8'));
 }
 

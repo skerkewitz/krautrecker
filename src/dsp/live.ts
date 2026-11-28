@@ -1,11 +1,11 @@
 import { buildSample, type BuiltSample } from '../brr/sampleBuild';
 import { VoiceAllocator } from '../compiler/allocate';
 import { ChipVoices, markPitchModPairs, pitchModRank } from '../compiler/chip';
-import { TrackProcessor, type ExpandContext, type LogicalNote, type SongPattern } from '../compiler/expand';
+import { TrackProcessor, type ExpandContext, type LogicalNote, type SceneTrack, type SongScene } from '../compiler/expand';
 import { selectZone } from '../compiler/instrument';
 import { VOICE_COUNT } from '../compiler/ir';
-import { TRACK_DEFAULTS } from '../model/defaults';
-import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing, type Track } from '../model/types';
+import { newScene, newTrack, TRACK_DEFAULTS } from '../model/defaults';
+import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing } from '../model/types';
 import type { SDsp } from './sdsp';
 import { applyVoiceEvent } from './sequencer';
 import { DSP_RATE } from './tables';
@@ -18,7 +18,7 @@ import { DSP_RATE } from './tables';
  * exactly as in compiled playback. The player runs in the AudioWorklet at the song's tick rate and
  * drives its own S-DSP, so live notes never disturb the song's voices.
  *
- * Keys become the same column entries a pattern would contain. Two keyboard conventions are added
+ * Keys become the same column entries a clip would contain. Two keyboard conventions are added
  * on top, because a held key is not a tracker cell: in mono and legato mode, releasing the sounding
  * key falls back to the most recent key still held; and one-shot drum samples ignore key release.
  */
@@ -81,7 +81,8 @@ export class LivePlayer {
     },
     () => '',
   );
-  private sounding: { note: LogicalNote; cursor: number }[] = [];
+  /** Notes that may still send events: how far each has sent its own and its PWM pair's. */
+  private sounding: { note: LogicalNote; cursor: number; pairCursor: number }[] = [];
   private pending: { lt: LiveTrack; column: number; cell: Cell }[] = [];
   private tick = 0;
   private samplesPerTick = 640;
@@ -200,22 +201,22 @@ export class LivePlayer {
     if (!this.ctx || !device) return null;
     const track = this.nextTrack++;
     const proc = new TrackProcessor(this.ctx, track);
-    proc.enterPattern(this.liveSong(track, deviceId));
+    proc.enterScene(this.liveSong(track, deviceId));
     const lt: LiveTrack = { proc, track, deviceId, mode: device.mode, held: [], columns: Array.from({ length: COLUMNS }, () => null) };
     this.tracks.set(deviceId, lt);
     return lt;
   }
 
-  /** A one-track pseudo pattern, so the processor's source references stay well-formed. */
-  private liveSong(track: number, deviceId: string | null): SongPattern {
-    const tracks: Track[] = [];
-    tracks[track] = { deviceId, noteColumns: COLUMNS, ...TRACK_DEFAULTS, cells: [] };
-    return { orderIndex: -1, pattern: { id: 'live', name: 'Live', lines: 1, tracks, key: null, chords: [], comments: [] }, startTick: this.tick };
+  /** A one-track pseudo scene, so the processor's source references stay well-formed. */
+  private liveSong(track: number, deviceId: string | null): SongScene {
+    const tracks: SceneTrack[] = [];
+    tracks[track] = { track: newTrack('Live', deviceId, 'live'), deviceId, mix: { ...TRACK_DEFAULTS, transpose: 0 }, clip: null, noteColumns: COLUMNS, cells: [] };
+    return { orderIndex: -1, scene: newScene('Live', 1, [], 'live'), tracks, startTick: this.tick };
   }
 
   /** Ends a track's notes (key-off) and forgets the track. */
   private release(lt: LiveTrack): void {
-    lt.proc.enterPattern(this.liveSong(lt.track, null));
+    lt.proc.enterScene(this.liveSong(lt.track, null));
     this.tracks.delete(lt.deviceId);
     this.pending = this.pending.filter((p) => p.lt !== lt);
   }
@@ -247,21 +248,34 @@ export class LivePlayer {
           this.chip.routed(this.alloc, s.note, v, ev, t);
         }
       }
+      const pair = s.note.pair?.events ?? [];
+      while (s.pairCursor < pair.length && pair[s.pairCursor].tick <= t) {
+        const ev = pair[s.pairCursor++];
+        const v = this.alloc.applyEvent(s.note, ev, t, 1);
+        if (v >= 0) applyVoiceEvent(this.dsp, v, ev);
+      }
     }
     const fresh = ctx.notes.splice(0);
     markPitchModPairs(fresh);
     fresh.sort((x, y) => pitchModRank(x) - pitchModRank(y) || y.priority - x.priority || x.track - y.track || x.column - y.column || x.id - y.id);
     for (const n of fresh) {
       const a = this.alloc.assign(n, t);
+      for (const c of a.cut) applyVoiceEvent(this.dsp, c.voice, { tick: t, type: 'keyOff', source: c.note.keyOn.source });
       if (a.voice >= 0) {
         applyVoiceEvent(this.dsp, a.voice, n.keyOn);
         this.chip.assigned(this.alloc, n, a.voice, t);
       }
-      this.sounding.push({ note: n, cursor: n.events.length });
+      if (a.pairVoice >= 0 && n.pair) {
+        applyVoiceEvent(this.dsp, a.pairVoice, n.pair.keyOn);
+        this.chip.assigned(this.alloc, n, a.pairVoice, t, true);
+      }
+      this.sounding.push({ note: n, cursor: n.events.length, pairCursor: n.pair?.events.length ?? 0 });
     }
 
     // Notes that ended (released, replaced or finished) send nothing more.
-    this.sounding = this.sounding.filter((s) => s.note.heldEnd === Infinity || s.cursor < s.note.events.length);
+    this.sounding = this.sounding.filter(
+      (s) => s.note.heldEnd === Infinity || s.cursor < s.note.events.length || s.pairCursor < (s.note.pair?.events.length ?? 0),
+    );
     ctx.diagnostics.length = 0;
     ctx.globalEvents.length = 0;
     if (t % 64 === 0) this.alloc.prune();

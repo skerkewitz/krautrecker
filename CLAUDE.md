@@ -2,7 +2,8 @@
 
 A browser-based SNES music tracker: high-level song in, compiled 8-voice IR out, played by an S-DSP
 model. Scope and principles come from [docs/KICKOFF.md](docs/KICKOFF.md); how and why the code works as
-it does is in [docs/design.md](docs/design.md). Read both before structural changes.
+it does is in the topic documents listed in [docs/README.md](docs/README.md). Read the kickoff and the
+topic document for the part you change before structural changes.
 
 ## Rules every change must keep
 
@@ -26,12 +27,14 @@ it does is in [docs/design.md](docs/design.md). Read both before structural chan
 
 - `npm test`, `npm run typecheck` (it also checks `tools/`) and `npm run build` must pass before you
   call work done.
-- When you write or change a song (the demo in `src/model/demoSong.ts` or any project), run
-  `npm run analyze -- <song>` and fix clipping in the voice mix, warnings and tuning before calling it
-  finished. You cannot hear the music; the analysis and the musical hints are how you check it.
+- When you write or change a song (a demo in `src/model/demoSong.ts` or `src/model/demos/`, or any
+  project), run `npm run analyze -- <song>` and fix clipping in the voice mix, warnings and tuning
+  before calling it finished. You cannot hear the music; the analysis and the musical hints are how
+  you check it.
 - A new device rule, effect or allocation rule comes with a compiler test. Golden snapshots live in
   `src/compiler/__snapshots__/`; check a changed snapshot by hand before updating it with `vitest -u`.
 - On Windows, run Vitest from the upper-case drive path (`cd /D/Develop/Krautrecker` in Git Bash);
   a lower-case `d:` path makes every suite fail at `describe`.
-- Do not edit `docs/KICKOFF.md` unless asked. Record decisions that go beyond it in `docs/design.md`.
+- Do not edit `docs/KICKOFF.md` unless asked. Record decisions that go beyond it in the topic document
+  they affect (see [docs/README.md](docs/README.md)); a new topic gets its own file and a line in that index.
 - Keep comments short and explain SNES-specific reasons, as the existing code does.

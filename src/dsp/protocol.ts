@@ -9,6 +9,8 @@ export type ToWorklet =
   /** loopStart null = the IR's loop point. */
   | { type: 'play'; from: number; loopStart: number | null; loop: boolean }
   | { type: 'stop' }
+  /** Tracks whose voices the player silences (mute and solo). */
+  | { type: 'silent'; tracks: number[] }
   /** Live play with the device's rules (MIDI, keyboard, zone audition), on its own DSP. */
   | { type: 'liveSetup'; setup: LiveSetup }
   | { type: 'liveOn'; deviceId: string; note: number; velocity: number }

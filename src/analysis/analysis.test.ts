@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compileSong } from '../compiler/compile';
-import { device, fixture } from '../compiler/fixtures';
+import { addScene, device, fixture } from '../compiler/fixtures';
 import { buildSample } from '../brr/sampleBuild';
 import { SDsp } from '../dsp/sdsp';
 import { Sequencer } from '../dsp/sequencer';
 import { parseWav, encodeWav16 } from '../io/wav';
-import { newPattern, newTrack } from '../model/defaults';
 import { NOTE_OFF, type Cell, type Project } from '../model/types';
 import { analyzeSong } from './analyze';
 import { bandShares, measurePitches, tuningStats } from './measure';
@@ -79,7 +78,7 @@ describe('render', () => {
 
   it('splits the render into segments at every order entry, the song end and the tail', () => {
     const p = twoTracks((q) => {
-      q.order = ['pat_1', 'pat_1'];
+      q.order = ['scn_1', 'scn_1'];
     });
     const r = renderSong(p, { tailSeconds: 1, stems: false });
     expect(r.segments).toEqual([0, 61440, 122880, 122880 + 32000]);
@@ -207,16 +206,15 @@ describe('analysis', () => {
   function song(): Project {
     const p = twoTracks((q) => {
       q.key = { root: 4, mode: 'dorian' };
-      const b = newPattern('B', 8, [newTrack('lead', 1, 8), newTrack('pad', 2, 8)], 'pat_2');
-      b.tracks[0].cells[0][0] = { note: 71 };
+      const b = addScene(q, 'scn_2', 8, [{ track: 0, cells: [[0, 0, { note: 71 }]] }]);
+      b.name = 'B';
       b.key = { root: 9, mode: 'dorian' };
       b.chords = [{ line: 0, symbol: 'Am' }];
-      b.comments = [{ id: 'c1', line: 4, track: 0, text: 'lead too loud?' }];
-      q.patterns.push(b);
-      q.order = ['pat_1', 'pat_2', 'pat_2'];
+      b.comments = [{ id: 'c1', line: 4, trackId: 'trk_1', text: 'lead too loud?' }];
+      q.order = ['scn_1', 'scn_2', 'scn_2'];
       q.loopOrderIndex = 1;
     });
-    p.patterns[0].name = 'A';
+    p.scenes[0].name = 'A';
     return p;
   }
 
@@ -224,7 +222,7 @@ describe('analysis', () => {
     const p = song();
     const a = analyzeSong(p, renderSong(p, { tailSeconds: 0.5 }));
     expect(a.key).toBe('E dorian');
-    expect(a.sections.map((s) => [s.orderIndex, s.patternName, s.inLoop, s.lines, s.key])).toEqual([
+    expect(a.sections.map((s) => [s.orderIndex, s.sceneName, s.inLoop, s.lines, s.key])).toEqual([
       [0, 'A', false, 16, 'E dorian'],
       [1, 'B', true, 8, 'A dorian'],
       [2, 'B', true, 8, 'A dorian'],
@@ -236,8 +234,8 @@ describe('analysis', () => {
     expect(shares.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 6);
     expect(a.comments).toEqual([
       {
-        patternId: 'pat_2',
-        patternName: 'B',
+        sceneId: 'scn_2',
+        sceneName: 'B',
         line: 4,
         track: 0,
         trackLabel: 'lead',
@@ -254,11 +252,11 @@ describe('analysis', () => {
 
   it('groups diagnostics by kind with their position', () => {
     const p = song();
-    p.patterns[0].tracks[1].deviceId = null;
+    p.tracks[1].deviceId = null;
     const a = analyzeSong(p, renderSong(p, { tailSeconds: 0, stems: false }));
     const g = a.diagnostics.find((d) => d.kind === 'noDevice');
     expect(g?.count).toBeGreaterThan(0);
-    expect(g?.items[0].position).toMatchObject({ patternName: 'A', track: 1, line: 2 });
+    expect(g?.items[0].position).toMatchObject({ sceneName: 'A', track: 1, line: 2 });
   });
 
   it('flags masking when two loud tracks share their main band', () => {

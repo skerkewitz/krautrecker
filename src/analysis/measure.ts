@@ -3,6 +3,7 @@ import type { IR, KeyOnEvent, SourceRef, VoiceEvent } from '../compiler/ir';
 import { zoneRoot } from '../compiler/instrument';
 import { DSP_RATE } from '../dsp/tables';
 import type { Project, Sample, Zone } from '../model/types';
+import { songIndex } from '../model/song';
 import type { Stereo } from './render';
 
 /**
@@ -173,14 +174,14 @@ const PITCH_FX = new Set(['porta', 'slideUp', 'slideDown', 'vibrato']);
 export function measurePitches(project: Project, ir: IR, built: BuiltSample[]): PitchSample[] {
   const samples = new Map(project.samples.map((s) => [s.id, s]));
   const builtById = new Map(built.map((b) => [b.sampleId, b]));
-  const patterns = new Map(project.patterns.map((p) => [p.id, p]));
+  const clips = songIndex(project).clips;
   const lineTick = new Map(ir.lines.map((l) => [`${l.orderIndex}:${l.line}`, l.tick]));
   const out: PitchSample[] = [];
 
   const isNoteChange = (ev: VoiceEvent): boolean => {
     if (ev.auto) return false;
     const s = ev.source;
-    const cell = patterns.get(s.patternId)?.tracks[s.track]?.cells[s.line]?.[s.column];
+    const cell = s.clipId ? clips.get(s.clipId)?.cells[s.clipLine]?.[s.column] : undefined;
     if (!cell || typeof cell.note !== 'number') return false;
     if (cell.fx?.some((f) => f && PITCH_FX.has(f.type))) return false;
     return ev.tick === (lineTick.get(`${s.orderIndex}:${s.line}`) ?? -1) + (cell.delay ?? 0);
@@ -197,6 +198,11 @@ export function measurePitches(project: Project, ir: IR, built: BuiltSample[]): 
       i = j;
       for (const ev of group) if (ev.type === 'noise') noise = ev.enabled;
       for (const ev of group) {
+        // The second voice of a PWM pair repeats its note slightly detuned; the first voice is the note.
+        if (ev.type === 'keyOn' && ev.pairVoice) {
+          current = null;
+          continue;
+        }
         if (ev.type === 'keyOn') {
           const sampleId = ir.sampleSlots[ev.sampleSlot];
           const zone = zoneFor(project, ev, sampleId);

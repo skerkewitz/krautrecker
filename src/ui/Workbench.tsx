@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { downloadProject, parseProject } from '../io/projectFile';
 import { emptyProject } from '../model/defaults';
-import { demoProject } from '../model/demoSong';
+import { DEMOS } from '../model/demos';
 import type { Project } from '../model/types';
 import { stop } from './actions';
 import { AramMeter, Diagnostics, OrderList, VoiceMeter } from './BottomPanels';
 import { CommentsPanel } from './Comments';
 import { DevicePanel } from './DevicePanel';
 import { HardwarePanel } from './HardwarePanel';
+import { showRoll } from './navigate';
+import { PianoRoll } from './PianoRoll';
 import { CloseIcon, DevicesIcon, HardwareIcon, MenuIcon, SamplesIcon, SongIcon } from './icons';
 import { clampSize, DEFAULT_LAYOUT, LIMITS, type BottomTab, type LeftView } from './layout';
 import { SamplePanel } from './SamplePanel';
@@ -102,7 +104,10 @@ function MainMenu() {
           <MenuItem label="New project" onClick={run(() => replace(emptyProject, 'an empty project'))} />
           <MenuItem label="Open…" onClick={run(() => fileRef.current?.click())} />
           <MenuItem label="Save" hint="downloads .json" onClick={run(() => downloadProject(store.getState().project))} />
-          <MenuItem label="Load demo song" onClick={run(() => replace(demoProject, 'the demo song'))} />
+          <div className="menu-sep" />
+          {DEMOS.map((d) => (
+            <MenuItem key={d.id} label={`Demo: ${d.title}`} title={d.about} onClick={run(() => replace(d.make, `the demo "${d.title}"`))} />
+          ))}
           <div className="menu-sep" />
           <MenuItem label="Undo" hint="Ctrl+Z" disabled={!canUndo} onClick={run(() => store.undo())} />
           <MenuItem label="Redo" hint="Ctrl+Y" disabled={!canRedo} onClick={run(() => store.redo())} />
@@ -120,9 +125,9 @@ function MainMenu() {
   );
 }
 
-function MenuItem({ label, hint, disabled, onClick }: { label: string; hint?: string; disabled?: boolean; onClick: () => void }) {
+function MenuItem({ label, hint, title, disabled, onClick }: { label: string; hint?: string; title?: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button className="menu-item" role="menuitem" disabled={disabled} onClick={onClick}>
+    <button className="menu-item" role="menuitem" title={title} disabled={disabled} onClick={onClick}>
       <span>{label}</span>
       {hint && <span className="menu-hint">{hint}</span>}
     </button>
@@ -143,13 +148,15 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+A', 'Select the whole track'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Space', 'Play song / stop'],
-  ['Shift+Space', 'Play pattern (looped)'],
+  ['Shift+Space', 'Play scene (looped)'],
+  ['Alt+1 / 2 / 3', 'Scene grid / song / tracker'],
+  ['Alt+4', 'Piano roll in the panel (again: hide the panel)'],
   ['Enter', 'Play from the cursor'],
   ['Ctrl+B / Ctrl+J / Ctrl+Alt+B', 'Toggle left sidebar / panel / IR view'],
   ['Ctrl+K, double-click the chord lane', 'Chord marker at the cursor line (Enter saves, empty removes)'],
   ['Ctrl+M / Ctrl+Alt+M', 'Comment on the cursor cell / on the whole line (empty removes)'],
   ['U D P V T A L C R G N', 'Note effects: slide up/down, porta, vibrato, tremolo, volume/pan slide, cut, retrigger, GAIN, noise'],
-  ['M K X', 'Track effects: volume, volume slide, pan (until the pattern ends)'],
+  ['M K X', 'Track effects: volume, volume slide, pan (until the scene ends)'],
   ['F W H E Y B Z', 'Global effects: tempo, main volume (slide), echo volume (slide), echo feedback, echo write'],
   ['00 after U D P V T A L R K H Y', 'Repeat the last value of that effect in the column (V, T: per digit)'],
 ];
@@ -205,6 +212,7 @@ export function LeftSidebar() {
 // ------------------------------------------------------------------ bottom panel
 
 const TABS: { id: BottomTab; title: string }[] = [
+  { id: 'roll', title: 'Piano roll' },
   { id: 'voices', title: 'Voices' },
   { id: 'aram', title: 'ARAM' },
   { id: 'diagnostics', title: 'Diagnostics' },
@@ -215,12 +223,12 @@ export function BottomPanel() {
   const tab = useStore((s) => s.ui.layout.bottomTab);
   const project = useStore((s) => s.project);
   const problems = useMemo(() => store.songIR().diagnostics.filter((d) => d.severity !== 'info').length, [project]);
-  const comments = project.patterns.reduce((n, p) => n + p.comments.length, 0);
+  const comments = project.scenes.reduce((n, p) => n + p.comments.length, 0);
   return (
     <section className="bottom-panel">
       <div className="panel-tabs">
         {TABS.map((t) => (
-          <button key={t.id} className={`panel-tab${t.id === tab ? ' active' : ''}`} onClick={() => setLayout({ bottomTab: t.id })}>
+          <button key={t.id} className={`panel-tab${t.id === tab ? ' active' : ''}`} onClick={() => (t.id === 'roll' ? showRoll() : setLayout({ bottomTab: t.id }))}>
             {t.title}
             {t.id === 'diagnostics' && problems > 0 && <span className="badge">{problems}</span>}
             {t.id === 'comments' && comments > 0 && <span className="badge">{comments}</span>}
@@ -231,6 +239,7 @@ export function BottomPanel() {
         </button>
       </div>
       <div className="panel-body">
+        {tab === 'roll' && <PianoRoll />}
         {tab === 'voices' && <VoiceMeter />}
         {tab === 'aram' && <AramMeter />}
         {tab === 'diagnostics' && <Diagnostics />}

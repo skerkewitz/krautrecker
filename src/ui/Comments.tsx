@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { hex } from '../model/notes';
-import { focusPatternGrid, openCommentEditor } from './annotationEditor';
+import { focusTrackerGrid, openCommentEditor } from './annotationEditor';
 import { commentsInSongOrder, removeComment, type CommentEntry } from './harmonyEdit';
-import { store, updatePattern, useStore } from './store';
+import { updateScene } from './sceneEdit';
+import { store, useStore } from './store';
 
 /**
  * The bottom panel's comment list: every comment in song order with its position. Clicking one
@@ -12,16 +13,18 @@ export function CommentsPanel() {
   const project = useStore((s) => s.project);
   const entries = useMemo(() => commentsInSongOrder(project), [project]);
 
+  const trackOf = (e: CommentEntry) => (e.comment.trackId === null ? null : project.tracks.findIndex((t) => t.id === e.comment.trackId));
   const jump = (e: CommentEntry) => {
     const cursor = store.getState().ui.cursor;
-    const track = e.comment.track ?? (e.pattern.tracks[cursor.track] ? cursor.track : 0);
+    const own = trackOf(e);
+    const track = own !== null && own >= 0 ? own : cursor.track;
     store.setUi({
-      currentPatternId: e.pattern.id,
+      currentSceneId: e.scene.id,
       orderIndex: e.orderIndex,
-      cursor: { track, column: e.comment.track === null && track === cursor.track ? cursor.column : 0, field: 0, line: e.comment.line },
+      cursor: { track, column: own === null && track === cursor.track ? cursor.column : 0, field: 0, line: e.comment.line },
       selection: null,
     });
-    focusPatternGrid();
+    focusTrackerGrid();
   };
 
   return (
@@ -34,11 +37,11 @@ export function CommentsPanel() {
       <div className="diag-list">
         {entries.length === 0 && <div className="dim">No comments yet.</div>}
         {entries.map((e) => (
-          <div key={`${e.pattern.id}:${e.comment.id}`} className="diag comment link" onClick={() => jump(e)}>
+          <div key={`${e.scene.id}:${e.comment.id}`} className="diag comment link" onClick={() => jump(e)}>
             <span className="where">
-              {`${e.orderIndex >= 0 ? hex(e.orderIndex, 2) : '--'}:${hex(e.comment.line, 2)} ${e.comment.track === null ? 'line' : `T${e.comment.track + 1}`}`}
+              {`${e.orderIndex >= 0 ? hex(e.orderIndex, 2) : '--'}:${hex(e.comment.line, 2)} ${e.comment.trackId === null ? 'line' : `T${(trackOf(e) ?? 0) + 1}`}`}
             </span>
-            <span className="cmt-pattern">{e.pattern.name}</span>
+            <span className="cmt-pattern">{e.scene.name}</span>
             <span className="cmt-text">{e.comment.text}</span>
             <button
               className="icon-button"
@@ -47,7 +50,7 @@ export function CommentsPanel() {
               onClick={(ev) => {
                 ev.stopPropagation();
                 jump(e);
-                openCommentEditor(e.comment.track === null, e.comment.id);
+                openCommentEditor(e.comment.trackId === null, e.comment.id);
               }}
             >
               ✎
@@ -58,7 +61,7 @@ export function CommentsPanel() {
               aria-label="Delete comment"
               onClick={(ev) => {
                 ev.stopPropagation();
-                store.update((p) => updatePattern(p, e.pattern.id, (pat) => removeComment(pat, e.comment.id)));
+                store.update((p) => updateScene(p, e.scene.id, (scene) => removeComment(scene, e.comment.id)));
               }}
             >
               ×

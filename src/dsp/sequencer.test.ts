@@ -58,4 +58,39 @@ describe('sequencer playing the compiled demo song', () => {
     expect(seq.tick).toBeGreaterThan(5);
     expect(seq.tick).toBeLessThan(20);
   });
+
+  it('silences muted tracks at once, also notes already sounding, and restores them on unmute', () => {
+    const { ir, dsp, seq } = setup();
+    seq.play(0, 0, false);
+    const l = new Float32Array(32000);
+    const r = new Float32Array(32000);
+    seq.render(l, r, 0, 32000);
+    const owner = (v: number) => {
+      const ons = ir.voices[v].filter((e) => e.type === 'keyOn' && e.tick < seq.tick);
+      return dsp.voices[v].idle || ons.length === 0 ? null : ons[ons.length - 1].source.track;
+    };
+    const track = [0, 1, 2, 3, 4, 5, 6, 7].map(owner).find((t) => t !== null)!;
+    const sounding = [0, 1, 2, 3, 4, 5, 6, 7].filter((v) => owner(v) === track);
+    expect(sounding.length).toBeGreaterThan(0);
+    const before = sounding.map((v) => [dsp.voices[v].volL, dsp.voices[v].volR]);
+    expect(before.some(([a, b]) => a !== 0 || b !== 0)).toBe(true);
+    seq.setSilent([track]);
+    for (const v of sounding) expect([dsp.voices[v].volL, dsp.voices[v].volR]).toEqual([0, 0]);
+    seq.setSilent([]);
+    expect(sounding.map((v) => [dsp.voices[v].volL, dsp.voices[v].volR])).toEqual(before);
+  });
+
+  it('keeps silent tracks silent for new notes, without moving any note to another voice', () => {
+    const { project, dsp, seq } = setup();
+    seq.setSilent(project.tracks.map((_, i) => i));
+    seq.play(0, 0, false);
+    const n = 32000 * 2;
+    const l = new Float32Array(n);
+    const r = new Float32Array(n);
+    seq.render(l, r, 0, n);
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
+    expect(peak).toBe(0);
+    expect(dsp.voices.some((v) => !v.idle)).toBe(true);
+  });
 });

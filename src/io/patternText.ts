@@ -1,9 +1,12 @@
 import { FX_BY_LETTER, FX_LETTERS, hex, noteName } from '../model/notes';
-import { FX_COLUMNS, NOTE_CUT, NOTE_OFF, type Cell, type Effect, type Pattern } from '../model/types';
+import { newClip } from '../model/defaults';
+import { cellAt, clipFor } from '../model/song';
+import { FX_COLUMNS, NOTE_CUT, NOTE_OFF, type Cell, type Effect, type Project, type Scene } from '../model/types';
+import { newId } from '../util/base64';
 
 /**
- * Pattern text: pattern cells as plain, tracker-style text, for the clipboard and for writing
- * songs outside the editor. A block looks like this:
+ * Pattern text: tracker cells as plain text, for the clipboard and for writing scenes outside
+ * the editor. A block looks like this:
  *
  *   Krautrecker pattern text 1
  *   lines: 2
@@ -43,7 +46,7 @@ export class PatternTextError extends Error {
 const NOTE_NAMES = ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'];
 const EMPTY_CELL = '... .. .. . ... ...';
 const CELL_WIDTH = EMPTY_CELL.length;
-/** The pattern editor's limit. */
+/** The editor's limit for a scene or clip. */
 const MAX_LINES = 256;
 
 // ------------------------------------------------------------------ writing
@@ -103,19 +106,26 @@ export function blockToText(block: CellBlock, options: TextOptions = {}): string
   return out.join('\n') + '\n';
 }
 
-/** The whole pattern as a block: every line, every note column, grouped by track. */
-export function patternBlock(pattern: Pattern): CellBlock {
+/**
+ * A whole scene as a block, as it plays: every line, every song track, each track's clip looped
+ * or cut to the scene length. A track without a clip shows one empty note column.
+ */
+export function sceneBlock(project: Project, scene: Scene): CellBlock {
+  const clips = project.tracks.map((t) => clipFor(project, scene, t.id));
+  const columns = clips.map((c) => c?.noteColumns ?? 1);
   const cells: (Cell | null)[][] = [];
-  for (let l = 0; l < pattern.lines; l++) {
+  for (let l = 0; l < scene.lines; l++) {
     const row: (Cell | null)[] = [];
-    for (const t of pattern.tracks) for (let c = 0; c < t.noteColumns; c++) row.push(t.cells[l]?.[c] ?? null);
+    clips.forEach((clip, t) => {
+      for (let c = 0; c < columns[t]; c++) row.push(cellAt(clip, l, c));
+    });
     cells.push(row);
   }
-  return { cells, tracks: pattern.tracks.map((t) => t.noteColumns) };
+  return { cells, tracks: columns };
 }
 
-export function patternToText(pattern: Pattern, trackNames?: string[]): string {
-  return blockToText(patternBlock(pattern), { title: `${pattern.name} (${pattern.id})`, trackNames });
+export function sceneToText(project: Project, scene: Scene): string {
+  return blockToText(sceneBlock(project, scene), { title: `${scene.name} (${scene.id})`, trackNames: project.tracks.map((t) => t.name) });
 }
 
 // ------------------------------------------------------------------ reading
@@ -262,27 +272,47 @@ export function tryTextToBlock(text: string): CellBlock | null {
 }
 
 /**
- * The pattern with its cells replaced by a whole-pattern block. Tracks keep their device, volume,
- * pan and transpose; the line count and each track's note columns follow the block. Throws when
- * the block has a different number of tracks or a track with more than 8 note columns.
+ * The project with a scene's content replaced by a whole-scene block. The scene length follows the
+ * block. A track whose cells are unchanged keeps its clip, linked or not; a track whose cells
+ * changed plays a new clip of its own, so an import never edits another scene; a track left empty
+ * plays no clip. Slot mix values stay. Throws when the block has a different number of tracks, or
+ * a track with more than 8 note columns.
  */
-export function patternWithBlock(pattern: Pattern, block: CellBlock): Pattern {
-  if (block.tracks.length !== pattern.tracks.length) {
-    throw new Error(`The text has ${block.tracks.length} tracks, but pattern "${pattern.name}" has ${pattern.tracks.length}.`);
+export function projectWithSceneBlock(project: Project, sceneId: string, block: CellBlock): Project {
+  const scene = project.scenes.find((s) => s.id === sceneId);
+  if (!scene) throw new Error(`No scene "${sceneId}".`);
+  if (block.tracks.length !== project.tracks.length) {
+    throw new Error(`The text has ${block.tracks.length} tracks, but the song has ${project.tracks.length}.`);
   }
   const bad = block.tracks.findIndex((c) => c > 8);
   if (bad >= 0) throw new Error(`Track ${bad + 1} has ${block.tracks[bad]} note columns; the maximum is 8.`);
-  if (block.cells.length > MAX_LINES) throw new Error(`The text has ${block.cells.length} lines; a pattern has at most ${MAX_LINES}.`);
+  if (block.cells.length > MAX_LINES) throw new Error(`The text has ${block.cells.length} lines; a scene has at most ${MAX_LINES}.`);
+  const lines = block.cells.length;
+  const before = sceneBlock(project, scene);
+  const clips = [...project.clips];
+  const slots = [...scene.slots];
   let first = 0;
-  const tracks = pattern.tracks.map((t, ti) => {
+  let firstBefore = 0;
+  project.tracks.forEach((track, ti) => {
     const cols = block.tracks[ti];
-    const start = first;
+    const cells = block.cells.map((row) => row.slice(first, first + cols).map((c) => (c ? structuredClone(c) : null)));
+    const old = before.cells.map((row) => row.slice(firstBefore, firstBefore + before.tracks[ti]));
     first += cols;
-    return {
-      ...t,
-      noteColumns: cols,
-      cells: block.cells.map((row) => row.slice(start, start + cols).map((c) => (c ? structuredClone(c) : null))),
-    };
+    firstBefore += before.tracks[ti];
+    const current = clipFor(project, scene, track.id);
+    const slotIndex = slots.findIndex((s) => s.trackId === track.id);
+    const empty = cells.every((row) => row.every((c) => !c));
+    const unchanged = lines === scene.lines && (current ? cols === current.noteColumns : empty) && JSON.stringify(cells) === JSON.stringify(old);
+    if (unchanged) return;
+    let clipId: string | null = null;
+    if (!empty) {
+      const clip = { ...newClip(track.id, scene.name, lines, cols, newId('clp')), cells };
+      clips.push(clip);
+      clipId = clip.id;
+    }
+    if (slotIndex >= 0) slots[slotIndex] = { ...slots[slotIndex], clipId };
+    else if (clipId) slots.push({ trackId: track.id, clipId });
   });
-  return { ...pattern, lines: block.cells.length, tracks };
+  const next: Scene = { ...scene, lines, slots };
+  return { ...project, clips, scenes: project.scenes.map((s) => (s.id === sceneId ? next : s)) };
 }

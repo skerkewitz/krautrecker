@@ -25,6 +25,7 @@ export class AudioEngine {
   private lastIR: IR | null = null;
   private listeners = new Set<(p: PlayPosition) => void>();
   private lastLive: LiveSetup | null = null;
+  private lastSilent = '';
 
   get contextRate(): number | null {
     return this.ctx?.sampleRate ?? null;
@@ -57,6 +58,7 @@ export class AudioEngine {
       if (this.lastSamples) this.send({ type: 'samples', samples: toDsp(this.lastSamples) });
       if (this.lastIR) this.send({ type: 'ir', ir: this.lastIR });
       if (this.lastLive) this.send({ type: 'liveSetup', setup: this.lastLive });
+      if (this.lastSilent) this.send({ type: 'silent', tracks: this.lastSilent.split(',').map(Number) });
       if (ctx.state === 'suspended') await ctx.resume();
     })();
     return this.starting;
@@ -72,6 +74,14 @@ export class AudioEngine {
     if (same) return;
     this.lastSamples = samples;
     this.send({ type: 'samples', samples: toDsp(samples) });
+  }
+
+  /** Tracks the player silences (mute and solo); sent only when the set changes. */
+  setSilent(tracks: number[]): void {
+    const key = tracks.join(',');
+    if (key === this.lastSilent) return;
+    this.lastSilent = key;
+    this.send({ type: 'silent', tracks });
   }
 
   setIR(ir: IR): void {

@@ -1,10 +1,10 @@
 import type { BuiltSample } from '../brr/sampleBuild';
 import { DSP_RATE } from '../dsp/tables';
-import { chordsBySongLine, parseChord, patternKey, pitchClassName, scaleDegree, scalePitchClasses, keyName, type Chord } from '../model/harmony';
+import { chordsBySongLine, parseChord, sceneKey, pitchClassName, scaleDegree, scalePitchClasses, keyName, type Chord } from '../model/harmony';
 import { clamp, noteName } from '../model/notes';
 import type { Device, Project, Sample, Zone } from '../model/types';
 import { NOTE_CUT, NOTE_OFF } from '../model/types';
-import type { LogicalNote, SongPattern } from './expand';
+import { sourceRef, type LogicalNote, type SongScene } from './expand';
 import { pitchFor, playLengthSamples, selectZone, zoneRoot } from './instrument';
 import type { Diagnostic, SourceRef } from './ir';
 
@@ -26,7 +26,7 @@ export const CROWDING_SEMITONES = 2;
 
 export interface CheckInput {
   project: Project;
-  song: SongPattern[];
+  song: SongScene[];
   devices: Map<string, Device>;
   samples: Map<string, Sample>;
   built: Map<string, BuiltSample>;
@@ -186,12 +186,12 @@ function isPitched(device: Device, zone: Zone): boolean {
 /**
  * A melodic note as written: where it starts and how long it is held, in song lines. Harmony and
  * register are a matter of the written notes, not of hardware voices, so these checks read the
- * patterns directly. Release tails and envelope decay are ignored; a one-shot sample ends when it
+ * clips directly. Release tails and envelope decay are ignored; a one-shot sample ends when it
  * runs out.
  */
 interface ScoreNote {
-  sp: SongPattern;
-  /** Song line of the pattern's first line. */
+  ss: SongScene;
+  /** Song line of the scene's first line. */
   base: number;
   track: number;
   column: number;
@@ -207,8 +207,8 @@ interface ScoreNote {
 function extractScore(input: CheckInput): ScoreNote[] {
   const { song, devices } = input;
   const notes: ScoreNote[] = [];
-  const trackCount = song.reduce((m, sp) => Math.max(m, sp.pattern.tracks.length), 0);
-  const songLines = song.reduce((n, sp) => n + sp.pattern.lines, 0);
+  const trackCount = song[0]?.tracks.length ?? 0;
+  const songLines = song.reduce((n, ss) => n + ss.scene.lines, 0);
   for (let t = 0; t < trackCount; t++) {
     let deviceId: string | null | undefined;
     /** Open notes by column (poly, arp), or under -1 for mono and legato (one note per track). */
@@ -219,8 +219,8 @@ function extractScore(input: CheckInput): ScoreNote[] {
       open.delete(slot);
     };
     let base = 0;
-    for (const sp of song) {
-      const track = sp.pattern.tracks[t];
+    for (const ss of song) {
+      const track = ss.tracks[t];
       const id = track ? track.deviceId : undefined;
       if (id !== deviceId) {
         // A different device takes over this channel: what was playing ends, as in stage 2.
@@ -230,7 +230,7 @@ function extractScore(input: CheckInput): ScoreNote[] {
       const device = id ? devices.get(id) : undefined;
       if (track && device && device.mode !== 'drum') {
         const solo = device.mode === 'mono' || device.mode === 'legato';
-        for (let line = 0; line < sp.pattern.lines; line++) {
+        for (let line = 0; line < ss.scene.lines; line++) {
           const row = track.cells[line];
           if (!row) continue;
           const at = base + line;
@@ -241,10 +241,10 @@ function extractScore(input: CheckInput): ScoreNote[] {
             if (cell.note === NOTE_OFF || cell.note === NOTE_CUT) close(slot, at);
             else if (typeof cell.note === 'number') {
               close(slot, at);
-              const note = clamp(cell.note + Math.round(track.transpose), 0, 127);
-              const audible = (cell.volume ?? 127) * track.volume > 0;
+              const note = clamp(cell.note + Math.round(track.mix.transpose), 0, 127);
+              const audible = (cell.volume ?? 127) * track.mix.volume > 0;
               const noise = cell.fx?.some((e) => e?.type === 'noise' && e.value < 0x20) ?? false;
-              const n = audible && !noise ? scoreNote(input, { sp, base, track: t, column: c, line, note, device }) : null;
+              const n = audible && !noise ? scoreNote(input, { ss, base, track: t, column: c, line, note, device }) : null;
               if (n) {
                 open.set(slot, n);
                 notes.push(n);
@@ -254,7 +254,7 @@ function extractScore(input: CheckInput): ScoreNote[] {
           }
         }
       }
-      base += sp.pattern.lines;
+      base += ss.scene.lines;
     }
     for (const slot of [...open.keys()]) close(slot, songLines);
   }
@@ -264,7 +264,7 @@ function extractScore(input: CheckInput): ScoreNote[] {
 /** A score note for a written note, or null if it is not a melodic, audible note. */
 function scoreNote(
   input: CheckInput,
-  n: { sp: SongPattern; base: number; track: number; column: number; line: number; note: number; device: Device },
+  n: { ss: SongScene; base: number; track: number; column: number; line: number; note: number; device: Device },
 ): ScoreNote | null {
   const { samples, built } = input;
   const zone = selectZone(n.device, n.note, samples)?.zone;
@@ -284,11 +284,11 @@ function scoreNote(
 }
 
 function sourceOf(n: ScoreNote): SourceRef {
-  return { orderIndex: n.sp.orderIndex, patternId: n.sp.pattern.id, track: n.track, line: n.line, column: n.column };
+  return sourceRef(n.ss, n.track, n.line, n.column);
 }
 
 function tickOf(input: CheckInput, n: ScoreNote): number {
-  return n.sp.startTick + n.line * input.tpl;
+  return n.ss.startTick + n.line * input.tpl;
 }
 
 // ------------------------------------------------------------------ harmony
@@ -298,12 +298,12 @@ function tickOf(input: CheckInput, n: ScoreNote): number {
  * marker in force (a semitone or a tritone against a chord tone) or lie outside the key without
  * being a chord tone. A slash chord's bass counts as a chord tone: "D/E" states an E pedal, so an E
  * on top is consonant and an F rubs against it. A held pedal that the chord symbol does not state
- * is flagged where it is struck again. One hint per pattern, track and line.
+ * is flagged where it is struck again. One hint per scene, track and line.
  */
 function checkHarmony(input: CheckInput, score: ScoreNote[], out: Diagnostic[]): void {
   const { project, song } = input;
   const lpb = Math.max(1, Math.round(project.timing.linesPerBeat));
-  const chords = chordsBySongLine({ ...project, order: song.map((sp) => sp.pattern.id) });
+  const chords = chordsBySongLine({ ...project, order: song.map((ss) => ss.scene.id) });
   const parsed = new Map<string, Chord | null>();
   const parse = (symbol: string) => {
     if (!parsed.has(symbol)) parsed.set(symbol, parseChord(symbol));
@@ -313,7 +313,7 @@ function checkHarmony(input: CheckInput, score: ScoreNote[], out: Diagnostic[]):
   const groups = new Map<string, { first: ScoreNote; clash: string[]; outside: string[] }>();
   for (const n of score) {
     if (n.line % lpb !== 0) continue;
-    const key = patternKey(project, n.sp.pattern);
+    const key = sceneKey(project, n.ss.scene);
     const marker = chords[n.start] ?? null;
     const chord = marker ? parse(marker.symbol) : null;
     if (!key && !chord) continue;
@@ -322,7 +322,7 @@ function checkHarmony(input: CheckInput, score: ScoreNote[], out: Diagnostic[]):
     const against = chord ? [...chord.tones].filter((t) => CLASH_INTERVALS.includes((pc - t + 12) % 12)) : [];
     const outside = key !== null && !scalePitchClasses(key).has(pc);
     if (against.length === 0 && !outside) continue;
-    const id = `${n.sp.orderIndex}:${n.track}:${n.line}`;
+    const id = `${n.ss.orderIndex}:${n.track}:${n.line}`;
     let g = groups.get(id);
     if (!g) groups.set(id, (g = { first: n, clash: [], outside: [] }));
     const degree = key ? ` (${scaleDegree(n.note, key)} in ${keyName(key)})` : '';
@@ -339,7 +339,7 @@ function checkHarmony(input: CheckInput, score: ScoreNote[], out: Diagnostic[]):
   const reported = new Set<string>();
   for (const g of groups.values()) {
     const n = g.first;
-    const once = `${n.sp.pattern.id}:${n.track}:${n.line}`;
+    const once = `${n.ss.scene.id}:${n.track}:${n.line}`;
     if (reported.has(once)) continue;
     reported.add(once);
     const who = `"${n.device.name}" on a strong beat`;
@@ -375,15 +375,15 @@ interface Crowding {
 /**
  * Two melodic tracks of different devices that hold notes within `CROWDING_SEMITONES` of each
  * other (unison included) for at least a beat without a break. Instruments that close share the
- * same frequencies and mask each other. One hint per track pair and pattern, at the first such
+ * same frequencies and mask each other. One hint per track pair and scene, at the first such
  * stretch.
  */
 function checkCrowding(input: CheckInput, score: ScoreNote[], out: Diagnostic[]): void {
   const lpb = Math.max(1, Math.round(input.project.timing.linesPerBeat));
   const reported = new Set<string>();
   let base = 0;
-  for (const sp of input.song) {
-    const lines = sp.pattern.lines;
+  for (const ss of input.song) {
+    const lines = ss.scene.lines;
     const byTrack = new Map<number, ScoreNote[]>();
     for (const n of score) {
       if (n.start >= base + lines || n.end <= base || n.end <= n.start) continue;
@@ -394,7 +394,7 @@ function checkCrowding(input: CheckInput, score: ScoreNote[], out: Diagnostic[])
     const tracks = [...byTrack.keys()].sort((a, b) => a - b);
     for (let i = 0; i < tracks.length; i++) {
       for (let j = i + 1; j < tracks.length; j++) {
-        const key = `${sp.pattern.id}:${tracks[i]}:${tracks[j]}`;
+        const key = `${ss.scene.id}:${tracks[i]}:${tracks[j]}`;
         if (reported.has(key)) continue;
         const found = crowdedStretch(byTrack.get(tracks[i])!, byTrack.get(tracks[j])!, base, lines, lpb);
         if (!found) continue;
@@ -407,8 +407,8 @@ function checkCrowding(input: CheckInput, score: ScoreNote[], out: Diagnostic[])
           severity: 'info',
           category: 'music',
           message: `"${a.device.name}" (track ${a.track + 1}) and "${b.device.name}" (track ${b.track + 1}) stay within a whole tone of each other for ${length} lines (${beats === 1 ? '1 beat' : `${Number.isInteger(beats) ? beats : beats.toFixed(1)} beats`}), starting with ${noteName(pa)} against ${noteName(pb)}. Instruments this close mask each other; move one by an octave or thin the voicing.`,
-          source: { orderIndex: sp.orderIndex, patternId: sp.pattern.id, track: later.track, line, column: later.column },
-          tick: sp.startTick + line * input.tpl,
+          source: sourceRef(ss, later.track, line, later.column),
+          tick: ss.startTick + line * input.tpl,
         });
       }
     }
@@ -416,7 +416,7 @@ function checkCrowding(input: CheckInput, score: ScoreNote[], out: Diagnostic[])
   }
 }
 
-/** The first run of at least `minLines` lines in a pattern in which the two tracks crowd each other. */
+/** The first run of at least `minLines` lines in a scene in which the two tracks crowd each other. */
 function crowdedStretch(as: ScoreNote[], bs: ScoreNote[], base: number, lines: number, minLines: number): (Crowding & { line: number; length: number }) | null {
   let run: (Crowding & { line: number; length: number }) | null = null;
   for (let line = 0; line <= lines; line++) {

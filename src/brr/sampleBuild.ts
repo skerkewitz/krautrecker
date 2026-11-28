@@ -3,6 +3,7 @@ import { base64ToInt16 } from '../util/base64';
 import { encodeBrr } from './brr';
 import { resample } from './resample';
 import { highestSignificantFrequency } from './spectrum';
+import { renderSynth } from './synth';
 
 /**
  * A sample as the hardware sees it: BRR data plus what the compiler needs to compute pitch and
@@ -38,6 +39,13 @@ const CACHE_LIMIT = 64;
  * which is enough to tell imported files apart without hashing megabytes on every edit.
  */
 function cacheKey(s: Sample): string {
+  if (s.synth) {
+    // A synth waveform is rendered for its root note, so here the root does change the data.
+    const { osc1, osc2, brightness, pwm } = s.synth;
+    if (pwm) return [s.id, 'pwm', s.rootNote, brightness].join('|');
+    const o2 = osc2 ? [osc2.wave, osc2.width, osc2.octave, osc2.level, osc2.detune].join(',') : '-';
+    return [s.id, 'synth', s.rootNote, osc1.wave, osc1.width, o2, brightness].join('|');
+  }
   let h = 0x811c9dc5;
   const step = Math.max(1, Math.floor(s.pcm.length / 512));
   for (let i = 0; i < s.pcm.length; i += step) h = Math.imul(h ^ s.pcm.charCodeAt(i), 0x01000193);
@@ -56,6 +64,7 @@ export function buildSample(sample: Sample): BuiltSample {
 }
 
 export function buildSampleUncached(sample: Sample): BuiltSample {
+  if (sample.synth) return buildSynth(sample);
   const src = base64ToInt16(sample.pcm);
   const notes: string[] = [];
   const target = Math.max(1000, Math.min(64000, sample.targetRate));
@@ -95,4 +104,18 @@ export function buildSampleUncached(sample: Sample): BuiltSample {
   const enc = encodeBrr(pcm, alignedStart);
   const highestFrequency = highestSignificantFrequency(pcm.subarray(alignedStart), effectiveRate, true);
   return { sampleId: sample.id, brr: enc.data, loopBlock: enc.loopBlock, length: pcm.length, effectiveRate, notes, highestFrequency };
+}
+
+/** A synth waveform: the rendered loop is the whole sample, so it loops from the first block. */
+function buildSynth(sample: Sample): BuiltSample {
+  const r = renderSynth(sample.synth!, sample.rootNote);
+  const enc = encodeBrr(r.pcm, 0, r.starts);
+  const notes = [`Synth loop: ${r.pcm.length} samples, ${r.cycles} cycle${r.cycles === 1 ? '' : 's'}, plays at ${r.rate.toFixed(0)} Hz at the root note.`];
+  if (r.starts.length > 0) {
+    const at = r.starts.map((s) => `${Math.round((100 * s) / r.pcm.length)} %`).join(', ');
+    notes.push(`PWM saw: the second voice can start at ${at} of the cycle.`);
+  }
+  if (r.detune !== null) notes.push(`Second oscillator detuned by ${r.detune.toFixed(1)} cents.`);
+  const highestFrequency = highestSignificantFrequency(r.pcm, r.rate, true);
+  return { sampleId: sample.id, brr: enc.data, loopBlock: enc.loopBlock, length: r.pcm.length, effectiveRate: r.rate, notes, highestFrequency };
 }

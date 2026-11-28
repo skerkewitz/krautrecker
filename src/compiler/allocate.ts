@@ -15,6 +15,11 @@ import { VOICE_COUNT } from './ir';
  *   3. otherwise steals: lowest priority first, then voices in release, then the oldest note.
  *      It never steals from a higher-priority device. If nothing qualifies, the note is dropped.
  *
+ * A PWM note (`LogicalNote.pair`) wants two voices. Its second voice is the other voice of the
+ * note it replaced, when that note was a pair too; otherwise the voice limit and rules 2 and 3
+ * find it. Without a second voice the note plays on one. A pair that loses one of its voices
+ * loses both, because half a pair sounds as a plain saw: its other voice is keyed off.
+ *
  * `VoiceAllocator` holds these rules and is used incrementally both by the compiler (whole song)
  * and by live play in the worklet, so a live note gets its voice exactly as in playback.
  */
@@ -31,15 +36,23 @@ interface VoiceState {
 export interface Assignment {
   /** The voice the note got, or -1 if it was dropped. */
   voice: number;
-  /** A note that was still held and lost its voice to this one (a real steal). */
-  stolen: LogicalNote | null;
-  /** True when the steal happened because of the device's own voice limit. */
+  /** A PWM note's second voice, or -1 (no pair, or no second voice was available). */
+  pairVoice: number;
+  /** Notes that were still held and lost a voice to this one (real steals), with that voice. */
+  stolen: { note: LogicalNote; voice: number }[];
+  /** True when a steal happened because of the device's own voice limit. */
   byLimit: boolean;
+  /** Voices to key off now: what a PWM pair still holds after losing its other voice. */
+  cut: { note: LogicalNote; voice: number }[];
 }
+
+type Reason = 'group' | 'choke' | 'limit' | 'free' | 'steal';
+type Pick = { v: number; reason: Reason };
 
 export class VoiceAllocator {
   private state: VoiceState[] = Array.from({ length: VOICE_COUNT }, () => ({ note: null, seq: -1, keyOffTick: Infinity, freeAt: 0 }));
-  private voiceOf = new Map<number, number>();
+  /** Note ID -> its voices: one, or two for a PWM pair (first voice first). */
+  private voicesOf = new Map<number, number[]>();
   private groupLast = new Map<string, LogicalNote>();
   private seq = 0;
 
@@ -54,7 +67,12 @@ export class VoiceAllocator {
 
   /** The voice a note currently owns, or -1. */
   owns(n: LogicalNote): number {
-    const v = this.voiceOf.get(n.id);
+    return this.ownsHalf(n, 0);
+  }
+
+  /** The voice a note owns as its first voice (0) or as its PWM pair's second (1), or -1. */
+  ownsHalf(n: LogicalNote, half: 0 | 1): number {
+    const v = this.voicesOf.get(n.id)?.[half];
     return v !== undefined && this.state[v].note === n ? v : -1;
   }
 
@@ -79,9 +97,12 @@ export class VoiceAllocator {
     return used;
   }
 
-  /** Routes one of a note's own events. Returns the voice it applies to, or -1 if the note lost its voice. */
-  applyEvent(note: LogicalNote, event: VoiceEvent, tick: number): number {
-    const v = this.owns(note);
+  /**
+   * Routes one of a note's own events, or with `half` 1 one of its PWM pair's. Returns the voice
+   * it applies to, or -1 if the note lost that voice.
+   */
+  applyEvent(note: LogicalNote, event: VoiceEvent, tick: number, half: 0 | 1 = 0): number {
+    const v = this.ownsHalf(note, half);
     if (v < 0) return -1;
     const s = this.state[v];
     if (event.type === 'setEnvelope' && event.release) {
@@ -96,90 +117,120 @@ export class VoiceAllocator {
     return v;
   }
 
-  /** Finds a voice for a new note by the rules above and assigns it. */
+  /** Finds a voice for a new note (two for a PWM pair) by the rules above and assigns it. */
   assign(note: LogicalNote, tick: number): Assignment {
-    const { usable, state } = this;
-    let v = -1;
-    let reason: 'group' | 'choke' | 'limit' | 'free' | 'steal' = 'free';
+    const first = this.pick(note, tick, -1);
+    if (!first) return { voice: -1, pairVoice: -1, stolen: [], byLimit: false, cut: [] };
+    const picks = [first];
+    if (note.pair) {
+      const second = this.partnerOf(first.v, tick) ?? this.pick(note, tick, first.v);
+      if (second) picks.push(second);
+    }
+
+    const { state } = this;
+    const stolen: Assignment['stolen'] = [];
+    const losers = new Set<LogicalNote>();
+    let byLimit = false;
+    for (const { v, reason } of picks) {
+      const old = state[v].note;
+      if (!old || old === note) continue;
+      losers.add(old);
+      const held = !this.isFree(v, tick) && !this.inRelease(v, tick) && old.heldEnd > tick;
+      if ((reason === 'steal' || reason === 'limit') && held && !stolen.some((s) => s.note === old)) {
+        stolen.push({ note: old, voice: v });
+        byLimit ||= reason === 'limit';
+      }
+    }
+    for (const { v } of picks) state[v] = { note, seq: this.seq++, keyOffTick: Infinity, freeAt: note.naturalEnd };
+    this.voicesOf.set(note.id, picks.map((p) => p.v));
+    this.groupLast.set(note.group, note);
+
+    // A pair that lost one voice must not go on as half a pair: key off what it still holds.
+    const cut: Assignment['cut'] = [];
+    for (const old of losers) {
+      for (const u of this.voicesOf.get(old.id) ?? []) {
+        const s = state[u];
+        if (s.note !== old || this.isFree(u, tick)) continue;
+        s.keyOffTick = Math.min(s.keyOffTick, tick);
+        s.freeAt = Math.min(s.freeAt, tick + this.releaseTicks);
+        cut.push({ note: old, voice: u });
+      }
+      this.voicesOf.delete(old.id);
+    }
+    return { voice: first.v, pairVoice: picks[1]?.v ?? -1, stolen, byLimit, cut };
+  }
+
+  /**
+   * The other voice of the PWM pair sounding on voice `v`: a pair that takes over from a pair, or
+   * steals from one, takes both of its voices.
+   */
+  private partnerOf(v: number, tick: number): Pick | null {
+    const old = this.state[v].note;
+    const voices = old ? this.voicesOf.get(old.id) : undefined;
+    const u = voices?.find((x) => x !== v && this.state[x].note === old);
+    return u === undefined || this.isFree(u, tick) ? null : { v: u, reason: 'group' };
+  }
+
+  /**
+   * One voice for a note by the rules above, or null. `taken` is the voice the note already got
+   * when this looks for a PWM pair's second voice (-1 otherwise); group, choke and pitch
+   * modulation only place the first voice.
+   */
+  private pick(note: LogicalNote, tick: number, taken: number): Pick | null {
+    const { state } = this;
+    const usable = taken < 0 ? this.usable : this.usable.filter((u) => u !== taken);
+    const firstVoice = taken < 0;
 
     // 1. Device rules.
-    const prev = this.groupLast.get(note.group);
-    if (prev) {
-      const pv = this.owns(prev);
-      if (pv >= 0) {
-        v = pv;
-        reason = 'group';
-      }
-    }
-    if (v < 0 && note.chokeKey) {
-      for (const u of usable) {
-        const owner = state[u].note;
-        if (owner && owner.chokeKey === note.chokeKey && !this.isFree(u, tick)) {
-          v = u;
-          reason = 'choke';
-          break;
+    if (firstVoice) {
+      const prev = this.groupLast.get(note.group);
+      const pv = prev ? this.owns(prev) : -1;
+      if (pv >= 0) return { v: pv, reason: 'group' };
+      if (note.chokeKey) {
+        for (const u of usable) {
+          const owner = state[u].note;
+          if (owner && owner.chokeKey === note.chokeKey && !this.isFree(u, tick)) return { v: u, reason: 'choke' };
         }
       }
     }
-    if (v < 0 && note.limitKey && Number.isFinite(note.maxVoices)) {
+    if (note.limitKey && Number.isFinite(note.maxVoices)) {
+      // The voice a pair already got counts towards its device's limit.
       const own = usable.filter((u) => state[u].note?.limitKey === note.limitKey && !this.isFree(u, tick));
-      if (own.length >= note.maxVoices) {
+      if (own.length > 0 && own.length + (firstVoice ? 0 : 1) >= note.maxVoices) {
         own.sort((x, y) => Number(this.inRelease(y, tick)) - Number(this.inRelease(x, tick)) || state[x].seq - state[y].seq || x - y);
-        v = own[0];
-        reason = 'limit';
+        return { v: own[0], reason: 'limit' };
       }
     }
-    // Pitch modulation: the voice just above a voice playing the source device (see chip.ts).
-    if (v < 0 && note.pitchModSource) v = pitchModVoice(this, usable, note, tick);
-    // 2. Lowest free voice; a modulator whose partner starts now wants a free voice above it too.
-    if (v < 0 && note.pairAbove) {
-      for (const u of usable) {
-        if (this.isFree(u, tick) && usable.includes(u + 1) && this.isFree(u + 1, tick)) {
-          v = u;
-          reason = 'free';
-          break;
+    if (firstVoice) {
+      // Pitch modulation: the voice just above a voice playing the source device (see chip.ts).
+      if (note.pitchModSource) {
+        const v = pitchModVoice(this, usable, note, tick);
+        if (v >= 0) return { v, reason: 'free' };
+      }
+      // 2. Lowest free voice; a modulator whose partner starts now wants a free voice above it too.
+      if (note.pairAbove) {
+        for (const u of usable) {
+          if (this.isFree(u, tick) && usable.includes(u + 1) && this.isFree(u + 1, tick)) return { v: u, reason: 'free' };
         }
       }
     }
-    if (v < 0) {
-      for (const u of usable) {
-        if (this.isFree(u, tick)) {
-          v = u;
-          reason = 'free';
-          break;
-        }
-      }
-    }
+    for (const u of usable) if (this.isFree(u, tick)) return { v: u, reason: 'free' };
     // 3. Steal.
-    if (v < 0) {
-      const candidates = usable.filter((u) => state[u].note!.priority <= note.priority);
-      candidates.sort(
-        (x, y) =>
-          state[x].note!.priority - state[y].note!.priority ||
-          Number(this.inRelease(y, tick)) - Number(this.inRelease(x, tick)) ||
-          state[x].seq - state[y].seq ||
-          x - y,
-      );
-      if (candidates.length > 0) {
-        v = candidates[0];
-        reason = 'steal';
-      }
-    }
-    if (v < 0) return { voice: -1, stolen: null, byLimit: false };
-
-    const old = state[v].note;
-    const stolen =
-      old && (reason === 'steal' || reason === 'limit') && !this.isFree(v, tick) && !this.inRelease(v, tick) && old.heldEnd > tick ? old : null;
-    state[v] = { note, seq: this.seq++, keyOffTick: Infinity, freeAt: note.naturalEnd };
-    this.voiceOf.set(note.id, v);
-    this.groupLast.set(note.group, note);
-    return { voice: v, stolen, byLimit: reason === 'limit' };
+    const candidates = usable.filter((u) => state[u].note!.priority <= note.priority);
+    candidates.sort(
+      (x, y) =>
+        state[x].note!.priority - state[y].note!.priority ||
+        Number(this.inRelease(y, tick)) - Number(this.inRelease(x, tick)) ||
+        state[x].seq - state[y].seq ||
+        x - y,
+    );
+    return candidates.length > 0 ? { v: candidates[0], reason: 'steal' } : null;
   }
 
   /** Forgets notes that no longer own a voice. Live play calls this so memory stays bounded. */
   prune(): void {
     for (const [group, n] of this.groupLast) if (this.owns(n) < 0) this.groupLast.delete(group);
-    for (const [id, v] of this.voiceOf) if (this.state[v].note?.id !== id) this.voiceOf.delete(id);
+    for (const [id, vs] of this.voicesOf) if (!vs.some((v) => this.state[v].note?.id === id)) this.voicesOf.delete(id);
   }
 }
 
@@ -202,13 +253,14 @@ export function allocateVoices(
 ): AllocationResult {
   const lanes: VoiceEvent[][] = Array.from({ length: VOICE_COUNT }, () => []);
   const alloc = new VoiceAllocator(usable, releaseTicks);
-  const keyOnOut = new Map<number, KeyOnEvent>();
+  const keyOnOut = new Map<number, KeyOnEvent[]>();
   const usedPerTick = new Uint8Array(Math.max(0, totalTicks));
   const global: GlobalEvent[] = [];
   const chip = new ChipVoices({ voice: (v, ev) => lanes[v].push(ev), global: (ev) => global.push(ev), diagnostic: (d) => diagnostics.push(d) }, describe);
 
-  // Bucket work by tick.
-  type Item = { note: LogicalNote; event: VoiceEvent };
+  // Bucket work by tick. A note's own events come before its pair's, so both voices of a tick
+  // change in the same order on every run.
+  type Item = { note: LogicalNote; event: VoiceEvent; half: 0 | 1 };
   const buckets = new Map<number, { events: Item[]; requests: LogicalNote[] }>();
   const bucket = (t: number) => {
     let b = buckets.get(t);
@@ -217,7 +269,8 @@ export function allocateVoices(
   };
   for (const n of notes) {
     bucket(n.startTick).requests.push(n);
-    for (const e of n.events) bucket(e.tick).events.push({ note: n, event: e });
+    for (const e of n.events) bucket(e.tick).events.push({ note: n, event: e, half: 0 });
+    for (const e of n.pair?.events ?? []) bucket(e.tick).events.push({ note: n, event: e, half: 1 });
   }
   const ticks = [...buckets.keys()].sort((a, b) => a - b);
 
@@ -229,9 +282,9 @@ export function allocateVoices(
   for (const tick of ticks) {
     recordUsageUntil(tick);
     const b = buckets.get(tick)!;
-    b.events.sort((x, y) => x.note.id - y.note.id);
-    for (const { note, event } of b.events) {
-      const v = alloc.applyEvent(note, event, tick);
+    b.events.sort((x, y) => x.note.id - y.note.id || x.half - y.half);
+    for (const { note, event, half } of b.events) {
+      const v = alloc.applyEvent(note, event, tick, half);
       if (v >= 0) {
         lanes[v].push(event);
         chip.routed(alloc, note, v, event, tick);
@@ -253,23 +306,39 @@ export function allocateVoices(
         });
         continue;
       }
-      if (a.stolen) {
+      for (const s of a.stolen) {
         diagnostics.push({
           kind: 'voiceStolen',
           severity: 'warning',
           category: 'hardware',
-          message: `Voice ${a.voice} taken from ${describe(a.stolen)} by ${describe(note)}${a.byLimit ? ' (device voice limit)' : ''}.`,
-          source: a.stolen.keyOn.source,
+          message: `Voice ${s.voice} taken from ${describe(s.note)} by ${describe(note)}${a.byLimit ? ' (device voice limit)' : ''}.`,
+          source: s.note.keyOn.source,
+          tick,
+          voice: s.voice,
+        });
+        for (const k of keyOnOut.get(s.note.id) ?? []) k.stolen = true;
+      }
+      for (const c of a.cut) lanes[c.voice].push({ tick, type: 'keyOff', source: c.note.keyOn.source });
+      const keyOn: KeyOnEvent = { ...note.keyOn };
+      keyOnOut.set(note.id, [keyOn]);
+      lanes[a.voice].push(keyOn);
+      chip.assigned(alloc, note, a.voice, tick);
+      if (note.pair && a.pairVoice >= 0) {
+        const second: KeyOnEvent = { ...note.pair.keyOn };
+        keyOnOut.get(note.id)!.push(second);
+        lanes[a.pairVoice].push(second);
+        chip.assigned(alloc, note, a.pairVoice, tick, true);
+      } else if (note.pair) {
+        diagnostics.push({
+          kind: 'pwmVoiceUnavailable',
+          severity: 'warning',
+          category: 'hardware',
+          message: `${describe(note)} plays as a plain saw: no second voice was free for its PWM pulse.`,
+          source: note.keyOn.source,
           tick,
           voice: a.voice,
         });
-        const k = keyOnOut.get(a.stolen.id);
-        if (k) k.stolen = true;
       }
-      const keyOn: KeyOnEvent = { ...note.keyOn };
-      keyOnOut.set(note.id, keyOn);
-      lanes[a.voice].push(keyOn);
-      chip.assigned(alloc, note, a.voice, tick);
     }
   }
   recordUsageUntil(totalTicks);

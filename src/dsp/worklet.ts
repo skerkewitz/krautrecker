@@ -57,6 +57,9 @@ class SDspProcessor extends AudioWorkletProcessor {
       case 'play':
         this.seq.play(m.from, m.loopStart, m.loop);
         break;
+      case 'silent':
+        this.seq.setSilent(m.tracks);
+        break;
       case 'stop':
         this.seq.stop();
         break;

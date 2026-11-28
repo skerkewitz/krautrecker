@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { newPattern, newTrack } from '../model/defaults';
 import type { Cell, EffectType, Project } from '../model/types';
 import { compileSong } from './compile';
-import { device, fixture } from './fixtures';
+import { addScene, addTrack, device, fixture } from './fixtures';
 import type { GlobalEvent, IR } from './ir';
 
 // Fixture timing: 125 BPM, 4 LPB, 6 ticks per line. Hardware: main volume 100/100, echo off.
@@ -18,16 +17,14 @@ function ofType<T extends GlobalEvent['type']>(ir: IR, type: T): Extract<GlobalE
   return effectEvents(ir).filter((e): e is Extract<GlobalEvent, { type: T }> => e.type === type);
 }
 
-/** A song of patterns, one track each, playing the same poly device. */
-function song(patterns: { lines: number; cells: [number, Cell][] }[], patch: (p: Project) => void = () => {}): Project {
+/** A song of scenes, each playing its own clip on one poly track. */
+function song(scenes: { lines: number; cells: [number, Cell][] }[], patch: (p: Project) => void = () => {}): Project {
   const d = device('pad', 'poly');
   return fixture([{ device: d, cells: [] }], (p) => {
-    p.patterns = patterns.map((spec, i) => {
-      const pat = newPattern(`P${i}`, spec.lines, [newTrack(d.id, 1, spec.lines)], `pat_${i}`);
-      for (const [line, cell] of spec.cells) pat.tracks[0].cells[line][0] = cell;
-      return pat;
-    });
-    p.order = p.patterns.map((x) => x.id);
+    p.scenes = [];
+    p.clips = [];
+    scenes.forEach((spec, i) => addScene(p, `scn_${i}`, spec.lines, [{ track: 0, cells: spec.cells.map(([line, cell]) => [line, 0, cell]) }]));
+    p.order = p.scenes.map((x) => x.id);
     patch(p);
   });
 }
@@ -50,15 +47,15 @@ describe('song loop point', () => {
     expect(compileSong(three(Number.NaN)).loopTick).toBe(0);
   });
 
-  it('skips an order entry whose pattern is missing', () => {
+  it('skips an order entry whose scene is missing', () => {
     const p = three(1);
-    p.order[1] = 'pat_missing';
+    p.order[1] = 'scn_missing';
     expect(compileSong(p).loopTick).toBe(16 * 6);
   });
 
-  it('a single compiled pattern (pattern play) always loops from its start', () => {
+  it('a single compiled scene (scene play) always loops from its start', () => {
     const p = three(1);
-    expect(compileSong(p, { order: ['pat_1'] }).loopTick).toBe(0);
+    expect(compileSong(p, { order: ['scn_1'] }).loopTick).toBe(0);
   });
 });
 
@@ -145,7 +142,7 @@ describe('global effects', () => {
     ]);
   });
 
-  it('persists across patterns: a slide continues from a value set in an earlier pattern', () => {
+  it('persists across scenes: a slide continues from a value set in an earlier scene', () => {
     const ir = compileSong(song([{ lines: 4, cells: [[0, fx('mainVolume', 0x20)]] }, { lines: 4, cells: [[2, fx('mainVolSlide', 0x10)]] }]));
     const ev = ofType(ir, 'mainVolume');
     expect(ev[0]).toMatchObject({ tick: 0, volL: 0x20 });
@@ -155,9 +152,7 @@ describe('global effects', () => {
 
   it('acts on lines without notes and on tracks without a device', () => {
     const p = song([{ lines: 8, cells: [[0, { note: 60 }], [1, { note: 'OFF' }], [6, fx('tempo', 0xa0)]] }]);
-    const quiet = newTrack(null, 1, 8);
-    quiet.cells[3][0] = fx('mainVolume', 0x11);
-    p.patterns[0].tracks.push(quiet);
+    addTrack(p, null, [[3, 0, fx('mainVolume', 0x11)]]);
     const ir = compileSong(p);
     expect(ofType(ir, 'tempo')).toEqual([{ tick: 36, type: 'tempo', bpm: 160 }]);
     expect(ofType(ir, 'mainVolume')).toEqual([{ tick: 18, type: 'mainVolume', volL: 0x11, volR: 0x11 }]);
@@ -171,9 +166,7 @@ describe('global effects', () => {
 
   it('on the same tick, the later track wins', () => {
     const p = song([{ lines: 4, cells: [[1, fx('tempo', 0x90)]] }]);
-    const second = newTrack(null, 1, 4);
-    second.cells[1][0] = fx('tempo', 0xb0);
-    p.patterns[0].tracks.push(second);
+    addTrack(p, null, [[1, 0, fx('tempo', 0xb0)]]);
     expect(ofType(compileSong(p), 'tempo')).toEqual([{ tick: 6, type: 'tempo', bpm: 176 }]);
   });
 

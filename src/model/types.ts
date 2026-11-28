@@ -7,7 +7,9 @@
 
 export type SampleId = string;
 export type DeviceId = string;
-export type PatternId = string;
+export type TrackId = string;
+export type ClipId = string;
+export type SceneId = string;
 
 /** MIDI note number, 0..127. 60 = C-4. */
 export type Note = number;
@@ -19,9 +21,13 @@ export interface Project {
   timing: Timing;
   samples: Sample[];
   devices: Device[];
-  patterns: Pattern[];
-  /** Song arrangement: pattern IDs in play order. */
-  order: PatternId[];
+  /** The song's tracks, top to bottom. Each plays one device for the whole song. */
+  tracks: Track[];
+  /** Every clip of every track. A clip can sit in several scenes (it is linked, not copied). */
+  clips: Clip[];
+  scenes: Scene[];
+  /** Song arrangement: scene IDs in play order. */
+  order: SceneId[];
   hardware: HardwareSettings;
   /** Seed for every "random" behaviour, so compiling stays deterministic. */
   seed: number;
@@ -46,20 +52,20 @@ export interface MusicalKey {
 }
 
 /**
- * A chord symbol at a pattern line, e.g. "Em", "D/E", "Cmaj7", "Bbsus4". It holds until the next
- * marker, also across pattern boundaries in song order.
+ * A chord symbol at a scene line, e.g. "Em", "D/E", "Cmaj7", "Bbsus4". It holds until the next
+ * marker, also across scene boundaries in song order.
  */
 export interface ChordMarker {
   line: number;
   symbol: string;
 }
 
-/** A note left at a pattern line, for the composer or for feedback ("bar 3, lead: sounds off"). */
+/** A note left at a scene line, for the composer or for feedback ("bar 3, lead: sounds off"). */
 export interface LineComment {
   id: string;
   line: number;
-  /** Track index, or null when the comment is about the whole line. */
-  track: number | null;
+  /** The track it is about, or null when the comment is about the whole line. */
+  trackId: TrackId | null;
   text: string;
 }
 
@@ -107,6 +113,12 @@ export interface EchoSettings {
 export interface Sample {
   id: SampleId;
   name: string;
+  /**
+   * Set for a synth waveform: the sample is rendered from these oscillator settings as a looped
+   * cycle tuned to `rootNote`, and `pcm`, `sampleRate`, `targetRate`, `fineTune` and `loop` are
+   * not used (empty audio, 32000 Hz, fine tune 0, loop on). Absent for recorded audio.
+   */
+  synth?: SynthWave;
   /** Original audio: mono, 16-bit signed PCM, little-endian, base64 encoded. */
   pcm: string;
   /** Sample rate of `pcm` in Hz. */
@@ -122,6 +134,63 @@ export interface Sample {
   fineTune: number;
   /** Loop end is always the sample end. Start is in samples of the original PCM. */
   loop: { enabled: boolean; start: number };
+}
+
+export type Waveform = 'sine' | 'triangle' | 'saw' | 'square' | 'pulse';
+
+export interface Oscillator {
+  wave: Waveform;
+  /** Pulse width in percent, 1..50; only `pulse` uses it (a square is a pulse of 50). */
+  width: number;
+}
+
+/** A second oscillator, mixed into the first. */
+export interface Oscillator2 extends Oscillator {
+  /** Octaves above the first oscillator, -1..2. */
+  octave: number;
+  /** Level relative to the first oscillator, 0..100. */
+  level: number;
+  /** Cents above its octave, 0..50. Detuning makes the loop longer (see docs/devices-and-samples.md). */
+  detune: number;
+}
+
+/**
+ * Oscillator settings of a synth waveform. Everything here is fixed for the whole note, because
+ * the S-DSP only plays samples: it has no oscillator and no filter.
+ */
+export interface SynthWave {
+  osc1: Oscillator;
+  osc2: Oscillator2 | null;
+  /**
+   * 0..100: how many harmonics pass. A fixed low-pass relative to the fundamental, so the
+   * timbre is the same on every key; 100 keeps every harmonic the hardware can play cleanly.
+   */
+  brightness: number;
+  /**
+   * Set on the waveforms of a device that plays its pulse by PWM (`Device.pwm`): the sample then
+   * holds one cycle of a saw, whatever `osc1` says, and two voices combine it into the pulse. Its
+   * loop is a multiple of 4 blocks so the second voice can start a quarter, half or three quarters
+   * into the cycle (see docs/devices-and-samples.md). `osc1` keeps the static pulse for when PWM
+   * is switched off again; `osc2` is not rendered.
+   */
+  pwm?: boolean;
+}
+
+/**
+ * Pulse-width modulation with two voices: both play the same saw, the second one inverted and
+ * started part of a cycle later, so their sum is a pulse whose width is that phase offset. A small
+ * pitch offset on the second voice makes the width move.
+ */
+export interface Pwm {
+  /** 'free' sweeps the width through 0..100 % and round again; 'bounded' turns at `min` and `max`. */
+  mode: 'free' | 'bounded';
+  /** Width at note-on in percent: 25, 50 or 75 (where the second voice starts in the cycle). */
+  start: number;
+  /** Modulation rate in Hz, 0.25..8: full cycles per second (free), or there and back (bounded). */
+  rate: number;
+  /** Bounded: the width stays between these, in percent (5..95, `min` < `max`). */
+  min: number;
+  max: number;
 }
 
 export type DeviceMode = 'mono' | 'legato' | 'poly' | 'arp' | 'drum';
@@ -225,6 +294,11 @@ export interface Device {
    * null = off.
    */
   pitchModSource: DeviceId | null;
+  /**
+   * Play every note on two voices that combine into a moving pulse (see `Pwm`); null = one voice
+   * per note. Meant for synth devices whose waveforms are PWM saws (`SynthWave.pwm`).
+   */
+  pwm: Pwm | null;
 }
 
 export interface Zone {
@@ -248,30 +322,67 @@ export interface Zone {
   noise?: number;
 }
 
-export interface Pattern {
-  id: PatternId;
+/**
+ * A song track: one device for the whole song, and its mix. Its notes live in clips; which clip
+ * plays when is decided by the scenes.
+ */
+export interface Track {
+  id: TrackId;
+  name: string;
+  deviceId: DeviceId | null;
+  /** Track (channel) volume 0..127, multiplied into every note. A scene slot may override it. */
+  volume: number;
+  /** Track pan -64..63, added to note pan. A scene slot may override it. */
+  pan: number;
+  /**
+   * Mute and solo, for the whole song. They are monitoring, not music: the compiler ignores them
+   * and the player silences the track's voices, so the IR and the analysis stay complete.
+   */
+  mute: boolean;
+  solo: boolean;
+}
+
+/** A piece of one track's music: tracker cells with their own length. */
+export interface Clip {
+  id: ClipId;
+  trackId: TrackId;
+  name: string;
+  /** Length in lines. In a longer scene the clip loops; in a shorter one it is cut off. */
+  lines: number;
+  /** 1..8. More columns allow chords. */
+  noteColumns: number;
+  /** cells[line][column]; null = empty cell. */
+  cells: (Cell | null)[][];
+}
+
+/**
+ * What one track does in a scene: which clip plays (null = none), and optional mix values that
+ * replace the track's own for this scene only.
+ */
+export interface Slot {
+  trackId: TrackId;
+  clipId: ClipId | null;
+  volume?: number;
+  pan?: number;
+  /** Semitones added to every note of the clip in this scene. */
+  transpose?: number;
+}
+
+/**
+ * A scene: one slot per track that plays something, played together for `lines` lines. The order
+ * list arranges scenes into the song.
+ */
+export interface Scene {
+  id: SceneId;
   name: string;
   lines: number;
-  tracks: Track[];
-  /** Key of this pattern when it differs from the song key (a modulation); null = song key. */
+  /** At most one slot per track; tracks without a slot are silent in this scene. */
+  slots: Slot[];
+  /** Key of this scene when it differs from the song key (a modulation); null = song key. */
   key: MusicalKey | null;
   /** Chord markers, sorted by line. */
   chords: ChordMarker[];
   comments: LineComment[];
-}
-
-export interface Track {
-  deviceId: DeviceId | null;
-  /** 1..8. More columns allow chords. */
-  noteColumns: number;
-  /** Track (channel) volume 0..127, multiplied into every note. */
-  volume: number;
-  /** Track pan -64..63, added to note pan. */
-  pan: number;
-  /** Semitones added to every note of this track. */
-  transpose: number;
-  /** cells[line][column]; null = empty cell. */
-  cells: (Cell | null)[][];
 }
 
 export const NOTE_OFF = 'OFF';

@@ -1,11 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Diagnostic } from '../compiler/ir';
-import { emptyCells, newPattern, newTrack } from '../model/defaults';
 import { hex } from '../model/notes';
-import type { Pattern } from '../model/types';
-import { newId } from '../util/base64';
-import { clonePattern } from './harmonyEdit';
 import { loopAfterInsert, loopAfterRemove, loopAfterSwap } from './orderEdit';
+import { createScene, deleteScene, duplicateScene } from './sceneEdit';
 import { store, useStore } from './store';
 import { prepareCanvas, theme } from './theme';
 
@@ -14,13 +11,13 @@ import { prepareCanvas, theme } from './theme';
 export function OrderList() {
   const project = useStore((s) => s.project);
   const ui = useStore((s) => s.ui);
-  const names = new Map(project.patterns.map((p) => [p.id, p.name]));
-  const select = (i: number) => store.setUi({ orderIndex: i, currentPatternId: project.order[i], selection: null });
+  const names = new Map(project.scenes.map((p) => [p.id, p.name]));
+  const select = (i: number) => store.setUi({ orderIndex: i, currentSceneId: project.order[i], selection: null });
   // Shown where the compiler puts it: invalid values clamp into the order list.
   const loop = Math.max(0, Math.min(project.order.length - 1, Math.round(project.loopOrderIndex) || 0));
   const setOrder = (order: string[], sel: number, loopOrderIndex: number) => {
     store.update((p) => ({ ...p, order, loopOrderIndex }));
-    if (order[sel]) store.setUi({ orderIndex: sel, currentPatternId: order[sel] });
+    if (order[sel]) store.setUi({ orderIndex: sel, currentSceneId: order[sel] });
   };
   const move = (d: number) => {
     const i = ui.orderIndex;
@@ -30,29 +27,24 @@ export function OrderList() {
     [order[i], order[j]] = [order[j], order[i]];
     setOrder(order, j, loopAfterSwap(loop, i, j));
   };
-  const addPattern = (clone: boolean) => {
-    const cur = project.patterns.find((p) => p.id === ui.currentPatternId);
-    let pat: Pattern;
-    if (clone && cur) pat = clonePattern(cur, newId('pat'), `${cur.name} copy`, () => newId('cmt'));
-    else {
-      const lines = cur?.lines ?? 64;
-      const tracks = cur ? cur.tracks.map((t) => ({ ...newTrack(t.deviceId, t.noteColumns, lines), cells: emptyCells(lines, t.noteColumns) })) : [newTrack(null, 1, 64)];
-      pat = newPattern(`Pattern ${project.patterns.length + 1}`, lines, tracks);
-    }
+  /** Adds a scene after the selected order entry: empty, a copy with its own clips, or a linked copy. */
+  const addScene = (kind: 'new' | 'copy' | 'linked') => {
+    const cur = project.scenes.find((p) => p.id === ui.currentSceneId);
     const at = ui.orderIndex + 1;
-    store.update((p) => ({ ...p, patterns: [...p.patterns, pat], order: [...p.order.slice(0, at), pat.id, ...p.order.slice(at)], loopOrderIndex: loopAfterInsert(p.loopOrderIndex, at) }));
-    store.setUi({ currentPatternId: pat.id, orderIndex: at });
+    const made =
+      kind !== 'new' && cur
+        ? duplicateScene(project, cur.id, `${cur.name} ${kind === 'linked' ? 'linked' : 'copy'}`, kind === 'linked')
+        : createScene(project, `Scene ${project.scenes.length + 1}`, cur?.lines ?? 64);
+    if (!made) return;
+    const { project: next, scene } = made;
+    store.update(() => ({ ...next, order: [...next.order.slice(0, at), scene.id, ...next.order.slice(at)], loopOrderIndex: loopAfterInsert(next.loopOrderIndex, at) }));
+    store.setUi({ currentSceneId: scene.id, orderIndex: at });
   };
-  const deletePattern = () => {
-    const id = ui.currentPatternId;
-    if (project.patterns.length <= 1) return;
-    if (!confirm(`Delete pattern "${names.get(id)}" and remove it from the song?`)) return;
-    store.update((p) => ({
-      ...p,
-      patterns: p.patterns.filter((x) => x.id !== id),
-      order: p.order.filter((x) => x !== id),
-      loopOrderIndex: loopAfterRemove(p.loopOrderIndex, p.order.map((x) => x !== id)),
-    }));
+  const removeScene = () => {
+    const id = ui.currentSceneId;
+    if (project.scenes.length <= 1) return;
+    if (!confirm(`Delete scene "${names.get(id)}" and remove it from the song? Clips no other scene plays are deleted with it.`)) return;
+    store.update((p) => ({ ...deleteScene(p, id), loopOrderIndex: loopAfterRemove(p.loopOrderIndex, p.order.map((x) => x !== id)) }));
   };
 
   return (
@@ -71,8 +63,8 @@ export function OrderList() {
       </div>
       <div className="button-row">
         <button
-          title="Insert the current pattern after the selection"
-          onClick={() => setOrder([...project.order.slice(0, ui.orderIndex + 1), ui.currentPatternId, ...project.order.slice(ui.orderIndex + 1)], ui.orderIndex + 1, loopAfterInsert(loop, ui.orderIndex + 1))}
+          title="Insert the current scene after the selection"
+          onClick={() => setOrder([...project.order.slice(0, ui.orderIndex + 1), ui.currentSceneId, ...project.order.slice(ui.orderIndex + 1)], ui.orderIndex + 1, loopAfterInsert(loop, ui.orderIndex + 1))}
         >
           + Insert
         </button>
@@ -104,9 +96,16 @@ export function OrderList() {
         </button>
       </div>
       <div className="button-row">
-        <button onClick={() => addPattern(false)}>New pattern</button>
-        <button onClick={() => addPattern(true)}>Clone</button>
-        <button className="danger" onClick={deletePattern}>
+        <button title="A new, empty scene after the selection" onClick={() => addScene('new')}>
+          New scene
+        </button>
+        <button title="A copy of the current scene with its own copies of the clips" onClick={() => addScene('copy')}>
+          Copy
+        </button>
+        <button title="A copy of the current scene that plays the same clips: edits change both" onClick={() => addScene('linked')}>
+          Linked copy
+        </button>
+        <button className="danger" onClick={removeScene}>
           Delete
         </button>
       </div>
@@ -133,7 +132,7 @@ export function VoiceMeter() {
   const available = 8 - ir.reservedVoices.length;
   const tpl = ir.timing.ticksPerLine;
   const playLine = ui.playing && ui.playMode === 'song' ? Math.floor(ui.playTick / tpl) : -1;
-  const oi = ui.orderIndex >= 0 ? ui.orderIndex : project.order.indexOf(ui.currentPatternId);
+  const oi = ui.orderIndex >= 0 ? ui.orderIndex : project.order.indexOf(ui.currentSceneId);
   const cursorLine = ir.lines.findIndex((l) => l.orderIndex === oi && l.line === ui.cursor.line);
   const overflowLines = ir.voiceUsage.filter((u) => u.demand > available).length;
   const peak = ir.voiceUsage.reduce((m, u) => Math.max(m, u.demand), 0);
@@ -159,7 +158,7 @@ export function VoiceMeter() {
         ctx.fillRect(x, h - Math.min(8, u.demand) * unit, Math.max(1, bw - (bw > 3 ? 1 : 0)), (Math.min(8, u.demand) - u.used) * unit + 2);
       }
     });
-    // Pattern boundaries.
+    // Scene boundaries.
     ctx.fillStyle = '#2c3240';
     ir.lines.forEach((l, i) => {
       if (l.line === 0) ctx.fillRect(i * bw, 0, 1, h);
@@ -178,7 +177,7 @@ export function VoiceMeter() {
     const rect = canvasRef.current!.getBoundingClientRect();
     const li = Math.floor(((e.clientX - rect.left) / size.w) * ir.voiceUsage.length);
     const info = ir.lines[li];
-    if (info) store.setUi({ currentPatternId: info.patternId, orderIndex: info.orderIndex, cursor: { ...store.getState().ui.cursor, line: info.line }, selection: null });
+    if (info) store.setUi({ currentSceneId: info.sceneId, orderIndex: info.orderIndex, cursor: { ...store.getState().ui.cursor, line: info.line }, selection: null });
   };
 
   return (
@@ -249,7 +248,7 @@ export function Diagnostics() {
   const jump = (d: Diagnostic) => {
     if (!d.source) return;
     store.setUi({
-      currentPatternId: d.source.patternId,
+      currentSceneId: d.source.sceneId,
       orderIndex: d.source.orderIndex,
       cursor: { track: d.source.track, column: d.source.column, field: 0, line: d.source.line },
       selection: null,

@@ -1,15 +1,16 @@
 import { clamp } from '../model/notes';
-import type { Cell, Effect, Track } from '../model/types';
+import type { TrackMixStart } from '../model/song';
+import type { Cell, Effect } from '../model/types';
 
 /**
- * The mix of one track: its current volume and pan, and the transpose of the current pattern.
+ * The mix of one track: its current volume and pan, and the transpose of the current scene.
  *
- * Each pattern starts from its own static track settings (`Track.volume`, `pan`, `transpose`).
- * The track effects M (volume), K (volume slide) and X (pan) then change the current volume and
- * pan until the pattern ends; the next pattern starts again from its own settings. That keeps a
- * pattern sounding the same wherever it sits in the order list and when it is played alone, and
- * the values in the track header are what the track really starts with. A fade that spans two
- * patterns therefore sets the next pattern's track volume (or writes an M on its first line).
+ * Each scene starts from the track's volume and pan, or from the values its slot overrides them
+ * with, and from the slot's transpose. The track effects M (volume), K (volume slide) and X (pan)
+ * then change the current volume and pan until the scene ends; the next scene starts again from
+ * its own values. That keeps a scene sounding the same wherever it sits in the order list and when
+ * it is played alone. A fade that spans two scenes therefore sets the next scene's slot volume (or
+ * writes an M on its first line).
  *
  * Track effects act on the track itself, so they work on lines without a sounding note, and the
  * note emitter applies the current mix to every note of the track on every tick.
@@ -19,14 +20,14 @@ export class TrackMix {
   volume = 127;
   /** Current track pan -64..63, added to every note's pan. */
   pan = 0;
-  /** Semitones added to every note entered in the current pattern. */
+  /** Semitones added to every note entered in the current scene. */
   transpose = 0;
 
-  /** Pattern start: the pattern's static settings replace what M, K and X left. True if the mix changed. */
-  enterPattern(track: Track | undefined): boolean {
-    const volume = clamp(Math.round(track?.volume ?? 127), 0, 127);
-    const pan = clamp(Math.round(track?.pan ?? 0), -64, 63);
-    this.transpose = Math.round(track?.transpose ?? 0);
+  /** Scene start: the scene's starting values replace what M, K and X left. True if the mix changed. */
+  enterScene(start: TrackMixStart | undefined): boolean {
+    const volume = clamp(Math.round(start?.volume ?? 127), 0, 127);
+    const pan = clamp(Math.round(start?.pan ?? 0), -64, 63);
+    this.transpose = Math.round(start?.transpose ?? 0);
     const changed = volume !== this.volume || pan !== this.pan;
     this.volume = volume;
     this.pan = pan;
