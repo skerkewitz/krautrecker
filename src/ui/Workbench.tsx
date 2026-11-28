@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { downloadProject, parseProject } from '../io/projectFile';
 import { emptyProject } from '../model/defaults';
-import { demoProject } from '../model/demoSong';
+import { DEMOS } from '../model/demos';
 import type { Project } from '../model/types';
 import { stop } from './actions';
 import { AramMeter, Diagnostics, OrderList, VoiceMeter } from './BottomPanels';
@@ -104,7 +104,10 @@ function MainMenu() {
           <MenuItem label="New project" onClick={run(() => replace(emptyProject, 'an empty project'))} />
           <MenuItem label="Open…" onClick={run(() => fileRef.current?.click())} />
           <MenuItem label="Save" hint="downloads .json" onClick={run(() => downloadProject(store.getState().project))} />
-          <MenuItem label="Load demo song" onClick={run(() => replace(demoProject, 'the demo song'))} />
+          <div className="menu-sep" />
+          {DEMOS.map((d) => (
+            <MenuItem key={d.id} label={`Demo: ${d.title}`} title={d.about} onClick={run(() => replace(d.make, `the demo "${d.title}"`))} />
+          ))}
           <div className="menu-sep" />
           <MenuItem label="Undo" hint="Ctrl+Z" disabled={!canUndo} onClick={run(() => store.undo())} />
           <MenuItem label="Redo" hint="Ctrl+Y" disabled={!canRedo} onClick={run(() => store.redo())} />
@@ -122,9 +125,9 @@ function MainMenu() {
   );
 }
 
-function MenuItem({ label, hint, disabled, onClick }: { label: string; hint?: string; disabled?: boolean; onClick: () => void }) {
+function MenuItem({ label, hint, title, disabled, onClick }: { label: string; hint?: string; title?: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button className="menu-item" role="menuitem" disabled={disabled} onClick={onClick}>
+    <button className="menu-item" role="menuitem" title={title} disabled={disabled} onClick={onClick}>
       <span>{label}</span>
       {hint && <span className="menu-hint">{hint}</span>}
     </button>

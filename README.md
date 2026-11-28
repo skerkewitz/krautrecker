@@ -6,11 +6,16 @@ compiler turns the song into low-level data for the 8 hardware voices of the SNE
 hear is always that compiled data, played by a model of the S-DSP running in an AudioWorklet.
 
 This is the Milestone 1 prototype described in [docs/KICKOFF.md](docs/KICKOFF.md). It opens with the
-demo song "Autobahn 16 bit" (☰ → Load demo song brings it back), a motorik krautrock piece built from
-synthesized samples that uses the tracker's SNES features in musical context: noise hi-hats, an FM
-bell made with pitch modulation, long string releases, echo swells and freezes, a tempo-ramping intro
-and a key change by track transpose. Its source, [src/model/demoSong.ts](src/model/demoSong.ts), is
-commented section by section.
+demo song "Autobahn 16 bit", a motorik krautrock piece built from synthesized samples that uses the
+tracker's SNES features in musical context: noise hi-hats, an FM bell made with pitch modulation, long
+string releases, echo swells and freezes, a tempo-ramping intro and a key change by track transpose.
+Its source, [src/model/demoSong.ts](src/model/demoSong.ts), is commented section by section.
+
+Three more demos are original tunes in the style of C64 games, written to show the synth devices: the
+PWM lead on two voices and detuned saws. "Kernal Panic" is a fast action tune with 1-tick chord
+arpeggios, "Datasette Dreams" a slow ballad, and "Sprite Run" an upbeat tune with a PWM bass. ☰ →
+**Demo: …** loads any of them. They live in [src/model/demos/](src/model/demos/), listed in its
+`index.ts`, and share the drum kit and synth helpers of `c64Kit.ts`.
 
 ## Run it
 
@@ -109,11 +114,13 @@ the samples inside; ☰ → **Open** loads one back.
 ## Command-line tools
 
 Two commands let you check and edit a song without opening the app. Both take a saved project file,
-or `demo` for the built-in demo song.
+`demo` for the song the app opens with, or `demo:<id>` for any demo (`autobahn`, `kernal-panic`,
+`datasette-dreams`, `sprite-run`).
 
 ```sh
 npm run analyze -- song.json                  # report: levels, clipping, balance, tuning, voices
 npm run analyze -- demo --json                # the full result as JSON
+npm run analyze -- demo:sprite-run            # one of the C64-style demos
 npm run analyze -- song.json --wav mix.wav --stems stems/
 npm run pattern -- export song.json "Verse" verse.txt
 npm run pattern -- import song.json "Verse" verse.txt --out song2.json

@@ -1,9 +1,9 @@
 import { int16ToBase64 } from '../util/base64';
 import { mulberry32 } from '../util/prng';
-import { emptyProject, newClip, newDevice, newScene, newTrack, newZone } from './defaults';
+import { emptyProject, newDevice, newTrack, newZone } from './defaults';
 import { drumSample, RATE, toInt16, tuning, waveSample } from './demo';
-import { FX_BY_LETTER } from './notes';
-import type { Cell, CellNote, Clip, Device, Effect, Project, Sample, Scene, Slot } from './types';
+import { Arrangement, ClipWriter, fx, n, type TrackTable } from './songWriter';
+import type { Device, Effect, Project, Sample } from './types';
 import { NOTE_OFF } from './types';
 
 /**
@@ -195,87 +195,11 @@ const TRACKS = {
   wind: ['trk_wind', 'dev_wind', 1],
   // Tempo, main volume and echo automation only: a track without a device.
   cond: ['trk_cond', null, 1],
-} as const satisfies Record<string, readonly [string, string | null, number]>;
-type TrackKey = keyof typeof TRACKS;
+} as const satisfies TrackTable;
+type Song = Arrangement<typeof TRACKS>;
 
 const BAR = 16;
 const LINES = 64;
-
-const PITCH: Record<string, number> = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
-/** Note name to MIDI number: 'E2' = 40, 'C4' = 60. */
-function n(name: string): number {
-  const m = /^([A-G]#?)(\d)$/.exec(name);
-  if (!m) throw new Error(`bad note ${name}`);
-  return (Number(m[2]) + 1) * 12 + PITCH[m[1]];
-}
-
-/** Effect from its letter, e.g. fx('H', 0x10). */
-function fx(letter: string, value: number): Effect {
-  const type = FX_BY_LETTER[letter];
-  if (!type) throw new Error(`bad effect ${letter}`);
-  return { type, value };
-}
-
-/** Writes the cells of one clip. */
-class ClipWriter {
-  constructor(readonly clip: Clip) {}
-
-  /** Writes into a cell, keeping what is there; effects fill the free effect columns. */
-  put(line: number, col: number, cell: { note?: CellNote; volume?: number }, ...effects: Effect[]): this {
-    const old: Cell = this.clip.cells[line][col] ?? {};
-    const list = [...(old.fx ?? []).filter((e): e is Effect => !!e), ...effects];
-    if (list.length > 2) throw new Error(`more than two effects in clip ${this.clip.name} at line ${line}`);
-    const next: Cell = { ...old, ...cell };
-    if (list.length) next.fx = list;
-    this.clip.cells[line][col] = next;
-    return this;
-  }
-
-  note(line: number, col: number, note: CellNote, volume?: number, ...effects: Effect[]): this {
-    return this.put(line, col, volume === undefined ? { note } : { note, volume }, ...effects);
-  }
-
-  fx(line: number, col: number, ...effects: Effect[]): this {
-    return this.put(line, col, {}, ...effects);
-  }
-
-  chord(line: number, notes: number[], volume: number, ...effects: Effect[]): this {
-    notes.forEach((note, c) => this.note(line, c, note, volume, ...effects));
-    return this;
-  }
-
-  off(line: number, cols: number): this {
-    for (let c = 0; c < cols; c++) this.note(line, c, NOTE_OFF);
-    return this;
-  }
-}
-
-/** Collects the clips and scenes of the song. */
-class Arrangement {
-  readonly clips: Clip[] = [];
-  readonly scenes: Scene[] = [];
-
-  /** A new clip on a track. Its ID comes from the track and the clip name, so it stays stable. */
-  clip(track: TrackKey, name: string, lines = LINES): ClipWriter {
-    const [trackId, , columns] = TRACKS[track];
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-    const clip = newClip(trackId, name, lines, columns, `clp_${track.toLowerCase()}_${slug}`);
-    this.clips.push(clip);
-    return new ClipWriter(clip);
-  }
-
-  /** A scene of four bars; each entry puts a clip on its track, with optional slot overrides. */
-  scene(id: string, name: string, slots: [ClipWriter, Partial<Omit<Slot, 'trackId' | 'clipId'>>?][]): Scene {
-    const scene = newScene(
-      name,
-      LINES,
-      slots.map(([w, mix]) => ({ trackId: w.clip.trackId, clipId: w.clip.id, ...mix })),
-      id,
-    );
-    this.scenes.push(scene);
-    return scene;
-  }
-}
 
 // ------------------------------------------------------------------ musical material (E dorian)
 
@@ -333,7 +257,7 @@ function progression(c: ClipWriter, voices: number, volume: number, shift = 0, .
 }
 
 /** A bell phrase on the FM pair: the carrier plays it, the silent modulator a tritone above (+6) for a metallic ring. */
-function bellPhrase(a: Arrangement, name: string, phrase: [number, string][], volume: number, off: number): [ClipWriter, ClipWriter] {
+function bellPhrase(a: Song, name: string, phrase: [number, string][], volume: number, off: number): [ClipWriter, ClipWriter] {
   const mod = a.clip('bellMod', name);
   const bell = a.clip('bell', name);
   for (const [l, note] of phrase) {
@@ -347,8 +271,8 @@ function bellPhrase(a: Arrangement, name: string, phrase: [number, string][], vo
 
 // ------------------------------------------------------------------ the arrangement
 
-function arrange(): Arrangement {
-  const a = new Arrangement();
+function arrange(): Song {
+  const a = new Arrangement(TRACKS, LINES);
 
   // The loop material, written once and linked into every scene that plays it. The one-bar clips
   // repeat four times in a four-bar scene.
