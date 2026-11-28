@@ -7,9 +7,9 @@
 export type LeftView = 'devices' | 'samples' | 'song' | 'hardware';
 /** Tabs of the bottom panel. The piano roll sits here, under the view it edits from, as in a DAW. */
 export type BottomTab = 'roll' | 'voices' | 'aram' | 'diagnostics' | 'comments';
-/** What the editor area shows: the scene grid, the song timeline or the tracker. */
-export type MainView = 'scenes' | 'song' | 'tracker';
-const MAIN_VIEWS: MainView[] = ['scenes', 'song', 'tracker'];
+/** What the editor area shows: the song timeline, the scene grid or the tracker. */
+export type MainView = 'song' | 'scenes' | 'tracker';
+const MAIN_VIEWS: MainView[] = ['song', 'scenes', 'tracker'];
 const BOTTOM_TABS: BottomTab[] = ['roll', 'voices', 'aram', 'diagnostics', 'comments'];
 
 /** The piano roll needs room for its keyboard and lanes; opening it raises the panel to this height. */
@@ -27,12 +27,13 @@ export interface Layout {
   bottomHeight: number;
 }
 
+// A first visit opens on the whole song with every sidebar closed, so the arrangement gets the room.
 export const DEFAULT_LAYOUT: Layout = {
-  mainView: 'tracker',
+  mainView: 'song',
   leftView: 'devices',
-  leftOpen: true,
-  rightOpen: true,
-  bottomOpen: true,
+  leftOpen: false,
+  rightOpen: false,
+  bottomOpen: false,
   bottomTab: 'roll',
   leftWidth: 320,
   // Wide enough for all eight IR voice columns.

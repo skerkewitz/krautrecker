@@ -149,7 +149,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Space', 'Play song / stop'],
   ['Shift+Space', 'Play scene (looped)'],
-  ['Alt+1 / 2 / 3', 'Scene grid / song / tracker'],
+  ['Alt+1 / 2 / 3', 'Song / scene grid / tracker'],
   ['Alt+4', 'Piano roll in the panel (again: hide the panel)'],
   ['Enter', 'Play from the cursor'],
   ['Ctrl+B / Ctrl+J / Ctrl+Alt+B', 'Toggle left sidebar / panel / IR view'],

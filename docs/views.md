@@ -30,7 +30,9 @@ there. Previews are drawn from the written cells (`src/ui/clipNotes.ts`), not fr
 what the composer wrote; the song view's tempo lane is the exception, because tempo comes from effects
 and only the compiler knows where they land.
 
-The tabs above the editor switch views, and Alt+1 to Alt+3 do the same from the keyboard. Alt+4 shows
+The tabs above the editor switch views, and Alt+1 to Alt+3 do the same from the keyboard. The song
+view comes first and is where a first visit opens, with every sidebar closed, because a newcomer should
+see the whole arrangement before the tools that edit it. Alt+4 shows
 the piano roll in the bottom panel and raises the panel to 360 pixels if it is lower, because the
 keyboard and the lanes need the room; pressed again, it hides the panel. The full list
 of keys is in the app under ☰ → Keyboard shortcuts (`SHORTCUTS` in `src/ui/Workbench.tsx`), so it is

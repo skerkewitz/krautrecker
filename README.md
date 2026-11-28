@@ -74,12 +74,13 @@ whole song (Ctrl-click on S solos that track alone), and **Unmute all** and **Un
 clear them. In the Song view, **Linked copy** duplicates a scene with
 the same clips and **Copy** with copies of them.
 
-Tabs above the editor switch between three views (Alt+1 to Alt+3). **Scenes** shows the grid of
-tracks and scenes: click a cell to select it and edit it in the panel on the right, double-click (or
-Enter) to open it in the tracker, drag a clip onto another cell of its track to link it there (with Alt
-or Ctrl to copy it), and press Delete to empty a cell. **Song** shows the order list as a timeline with
-every clip, the chords, keys, loop and tempo; click the ruler to play from a bar, and move, insert or
-remove sections with the buttons above it. **Tracker** edits one scene.
+Tabs above the editor switch between three views (Alt+1 to Alt+3). The app opens on **Song**, with
+every sidebar closed; Ctrl+B, Ctrl+J and Ctrl+Alt+B open them. **Song** shows the order list as a
+timeline with every clip, the chords, keys, loop and tempo; click the ruler to play from a bar, and
+move, insert or remove sections with the buttons above it. **Scenes** shows the grid of tracks and
+scenes: click a cell to select it and edit it in the panel on the right, double-click (or Enter) to open
+it in the tracker, drag a clip onto another cell of its track to link it there (with Alt or Ctrl to copy
+it), and press Delete to empty a cell. **Tracker** edits one scene.
 
 The **Piano roll** sits in the bottom panel (Alt+4), under whichever view is open, and edits the
 selected clip as notes: click to draw a note (drag to stretch it), drag a note to move it or its right

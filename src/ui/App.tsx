@@ -20,13 +20,13 @@ function isTextInput(el: EventTarget | null): boolean {
 }
 
 const VIEWS: { id: MainView; label: string; key: string }[] = [
-  { id: 'scenes', label: 'Scenes', key: 'Alt+1' },
-  { id: 'song', label: 'Song', key: 'Alt+2' },
+  { id: 'song', label: 'Song', key: 'Alt+1' },
+  { id: 'scenes', label: 'Scenes', key: 'Alt+2' },
   { id: 'tracker', label: 'Tracker', key: 'Alt+3' },
 ];
-const VIEW_KEYS: Record<string, MainView> = { Digit1: 'scenes', Digit2: 'song', Digit3: 'tracker' };
+const VIEW_KEYS: Record<string, MainView> = { Digit1: 'song', Digit2: 'scenes', Digit3: 'tracker' };
 
-/** Tabs above the editor area: the scene grid, the song timeline and the tracker. */
+/** Tabs above the editor area: the song timeline, the scene grid and the tracker. */
 function ViewTabs({ view }: { view: MainView }) {
   return (
     <div className="view-tabs" role="tablist" aria-label="Editor view">
@@ -53,7 +53,7 @@ export function App() {
         e.preventDefault();
         return;
       }
-      // Alt+1..3 switch the editor area between the scene grid, the song and the tracker. Alt+4
+      // Alt+1..3 switch the editor area between the song, the scene grid and the tracker. Alt+4
       // shows the piano roll in the panel, or hides the panel when the roll is already showing.
       const view = e.altKey && !ctrl ? VIEW_KEYS[e.code] : undefined;
       if (view) {
