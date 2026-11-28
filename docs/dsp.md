@@ -27,6 +27,14 @@ The AudioContext is created at 32 kHz, the S-DSP's own rate, so samples reach th
 the browser resamples to the output device. If a browser refuses that rate, the worklet resamples
 linearly instead.
 
+iOS needs three things before it makes a sound, and `AudioEngine.ensureStarted` does all of them on
+the first tap. It creates and resumes the context before the first `await`, because Safari forgets
+the gesture after that. It never waits for a later `resume()`, which iOS can leave pending outside a
+gesture. And it asks for the "playback" audio session, as a music app does, because Web Audio
+otherwise plays in the "ambient" session, which the ring/silent switch mutes. Safari 17 offers the
+Audio Session API for this; older iOS gets a silent looping audio element, since iOS switches to
+playback only while a media element plays.
+
 ## Loudness belongs in main volume, because the voice mix clips first
 
 The S-DSP adds the eight voices with a 16-bit clamp and applies main volume only afterwards. A song can

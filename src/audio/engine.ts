@@ -4,6 +4,7 @@ import type { LiveSetup } from '../dsp/live';
 import type { DspSample } from '../dsp/sdsp';
 import { PROCESSOR_NAME, type FromWorklet, type ToWorklet } from '../dsp/protocol';
 import { DSP_RATE } from '../dsp/tables';
+import { encodeWav16 } from '../io/wav';
 import workletUrl from '../dsp/worklet.ts?worker&url';
 
 export interface PlayPosition {
@@ -36,30 +37,41 @@ export class AudioEngine {
     return () => this.listeners.delete(fn);
   }
 
-  /** Starts audio (needs a user gesture). Safe to call repeatedly. */
+  /**
+   * Starts audio (needs a user gesture). Safe to call repeatedly. Everything a gesture unlocks
+   * happens before the first `await`: iOS only honours the gesture until then.
+   */
   ensureStarted(): Promise<void> {
-    if (this.starting) return this.ctx?.state === 'suspended' ? this.ctx.resume() : this.starting;
+    if (this.starting) {
+      // A suspended context, or on iOS one 'interrupted' by a call or another app, resumes on the next gesture.
+      if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume();
+      return this.starting;
+    }
+    preferPlaybackSession();
+    let ctx: AudioContext;
+    try {
+      // Run the context at the S-DSP's native rate so samples pass through unchanged.
+      ctx = new AudioContext({ sampleRate: DSP_RATE, latencyHint: 'interactive' });
+    } catch {
+      ctx = new AudioContext({ latencyHint: 'interactive' });
+    }
+    void ctx.resume();
+    this.ctx = ctx;
     this.starting = (async () => {
-      let ctx: AudioContext;
-      try {
-        // Run the context at the S-DSP's native rate so samples pass through unchanged.
-        ctx = new AudioContext({ sampleRate: DSP_RATE, latencyHint: 'interactive' });
-      } catch {
-        ctx = new AudioContext({ latencyHint: 'interactive' });
-      }
       await ctx.audioWorklet.addModule(workletUrl);
       const node = new AudioWorkletNode(ctx, PROCESSOR_NAME, { numberOfInputs: 0, outputChannelCount: [2] });
       node.connect(ctx.destination);
       node.port.onmessage = (e: MessageEvent<FromWorklet>) => {
         if (e.data.type === 'position') for (const fn of this.listeners) fn(e.data);
       };
-      this.ctx = ctx;
       this.node = node;
       if (this.lastSamples) this.send({ type: 'samples', samples: toDsp(this.lastSamples) });
       if (this.lastIR) this.send({ type: 'ir', ir: this.lastIR });
       if (this.lastLive) this.send({ type: 'liveSetup', setup: this.lastLive });
       if (this.lastSilent) this.send({ type: 'silent', tracks: this.lastSilent.split(',').map(Number) });
-      if (ctx.state === 'suspended') await ctx.resume();
+      // Not awaited: outside a gesture iOS may leave this pending for good, and play() would wait
+      // with it. The messages above are queued, so the song starts as soon as the context runs.
+      if (ctx.state !== 'running') void ctx.resume();
     })();
     return this.starting;
   }
@@ -131,6 +143,32 @@ export class AudioEngine {
   sampleOff(): void {
     this.send({ type: 'sampleOff' });
   }
+}
+
+/** The silent element that holds older iOS in the playback session (see preferPlaybackSession). */
+let silentLoop: HTMLAudioElement | null = null;
+
+/**
+ * iOS plays Web Audio in the "ambient" audio session, which the ring/silent switch mutes: the song
+ * plays, but nothing is heard. A music app asks for the "playback" session, which sounds in silent
+ * mode too. Safari 17 offers that through the Audio Session API. Older iOS switches to playback only
+ * while an HTML media element plays, so it gets a silent looping one, started within the gesture.
+ */
+function preferPlaybackSession(): void {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    session.type = 'playback';
+    return;
+  }
+  // iPadOS reports itself as a Mac; its touch screen gives it away.
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (!iOS || silentLoop) return;
+  const silence = new Float32Array(800);
+  const wav = encodeWav16(silence, silence, 8000);
+  silentLoop = new Audio(URL.createObjectURL(new Blob([wav.slice().buffer], { type: 'audio/wav' })));
+  silentLoop.loop = true;
+  silentLoop.setAttribute('playsinline', '');
+  void silentLoop.play().catch(() => {});
 }
 
 function toDsp(samples: BuiltSample[]): DspSample[] {
