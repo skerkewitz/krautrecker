@@ -36,6 +36,25 @@ On Windows, run the tests from a path with an upper-case drive letter (`D:\...`,
 Vitest 5 loads modules twice under a lower-case drive path and every suite fails with
 "Cannot read properties of undefined (reading 'config')".
 
+## Releases go to GitHub Pages
+
+Every push and pull request runs the tests, the type check and the build on GitHub
+([.github/workflows/ci.yml](.github/workflows/ci.yml)). A release is a version tag: pushing `v1.2.3`
+checks that it matches the version in `package.json`, runs the same checks and publishes the build at
+https://skerkewitz.github.io/krautrecker/ ([.github/workflows/pages.yml](.github/workflows/pages.yml)).
+
+```sh
+npm version 0.3.0 --no-git-tag-version   # bump package.json and package-lock.json
+git commit -am "Bump version to 0.3.0"
+git tag v0.3.0
+git push origin main v0.3.0
+```
+
+The repository needs two settings once: Settings → Pages → Source set to **GitHub Actions**, and in
+Settings → Environments → `github-pages` a deployment rule that allows tags matching `v*`, because
+the environment accepts only the default branch until told otherwise. "Run workflow" on the release
+workflow redeploys by hand.
+
 ## Using it
 
 The window is laid out like VS Code. The editor sits in the middle. The activity bar on the far
