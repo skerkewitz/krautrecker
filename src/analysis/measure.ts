@@ -198,6 +198,11 @@ export function measurePitches(project: Project, ir: IR, built: BuiltSample[]): 
       i = j;
       for (const ev of group) if (ev.type === 'noise') noise = ev.enabled;
       for (const ev of group) {
+        // The second voice of a PWM pair repeats its note slightly detuned; the first voice is the note.
+        if (ev.type === 'keyOn' && ev.pairVoice) {
+          current = null;
+          continue;
+        }
         if (ev.type === 'keyOn') {
           const sampleId = ir.sampleSlots[ev.sampleSlot];
           const zone = zoneFor(project, ev, sampleId);

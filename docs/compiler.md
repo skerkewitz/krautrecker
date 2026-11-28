@@ -55,6 +55,30 @@ allocator, so a live note gets its voice exactly as it would in the song. Each n
 3. **A steal.** From the lowest priority first, then voices in release, then the oldest note. A note
    never steals from a device of higher priority; if nothing qualifies, it is dropped with a warning.
 
+## A PWM note asks for two voices and keeps both or neither
+
+A device with PWM plays each note as two voices that add up to a pulse (see
+[devices-and-samples.md](devices-and-samples.md)). Stage 2 gives such a note a second voice,
+`LogicalNote.pair`, with its own key-on and events: every volume inverted, every envelope switch and
+key-off repeated on the same tick, and a pitch of its own, the first voice's pitch plus or minus the
+offset d. In bounded mode stage 2 tracks the phase per tick and flips the sign of d at the tick nearest
+to each bound (`src/compiler/pwm.ts`). The second voice's events are marked `auto`, because a driver
+derives them from the first voice, so they do not count as song data.
+
+Stage 3 gives a paired note two voices. The first follows the rules above. The second is the other
+voice of the note it replaced, when that note was a pair too, so a mono PWM lead keeps the same two
+voices from note to note without a key-off. Otherwise the second voice comes from the device's voice
+limit, a free voice or a steal, as for a note of its own, and the voice the pair already got counts
+towards its device's limit.
+
+A pair that loses either voice loses both, whether to a steal, a choke or a successor. Its other voice
+is keyed off on the same tick, so a stolen pair ends as a stolen single note does, instead of going on
+as a plain saw. A steal from a pair therefore frees two voices, and a pair that steals takes both. When no second
+voice is to be had at all, the note plays on one voice and the compiler warns
+(`pwmVoiceUnavailable`), for the same reason a note without its pitch modulation still plays: a saw at
+the right time and pitch does less damage than a missing note. Voice demand counts two per paired note,
+so the voice meter shows what the music asks for.
+
 ## When a voice is free again
 
 The allocator needs to know when a voice stops sounding, and the IR alone does not say. Two hardware
@@ -119,7 +143,7 @@ right side last. Pan adds device, zone, note and track pan, and the pan law keep
 volume on both sides, attenuating only the far side. That way a centred note is exactly as loud as
 before, and panning never makes a sound quieter than leaving it centred.
 
-The ARAM estimate adds the assumed driver size (8 KB by default), 4 bytes per sample directory entry,
-the real BRR sizes, the echo buffer (2 KB per 16 ms of delay) and the song data. Song data is a rough
+The ARAM estimate adds the assumed driver size (8 KB by default), 4 bytes per sample directory entry
+(one per sample, plus one per later start block a PWM pair keys on), the real BRR sizes, the echo buffer (2 KB per 16 ms of delay) and the song data. Song data is a rough
 guess until Milestone 2 picks a driver: 3 bytes per IR event the composer caused. Per-tick events from
 slides and vibrato are excluded, because a driver computes those itself.

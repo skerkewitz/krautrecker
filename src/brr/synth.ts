@@ -23,6 +23,10 @@ const MAX_LOOP = 8192;
 /** Lowest playback rate a detuned loop may drop to before the detune gets coarser. */
 const MIN_RATE = 4000;
 const PEAK = 28000;
+/** Largest pitch register value (just under 4x), which the top note of a PWM zone must not pass. */
+const MAX_PITCH = 0x3fff;
+/** Start widths a PWM device offers, in percent: the quarters of the cycle. */
+export const PWM_STARTS = [25, 50, 75];
 
 export interface RenderedSynth {
   /** The loop, a multiple of 16 samples long. */
@@ -33,6 +37,34 @@ export interface RenderedSynth {
   cycles: number;
   /** Detune of the second oscillator as rendered, in cents; null when not detuned. */
   detune: number | null;
+  /**
+   * PWM saws: the sample offsets where the second voice of a pair may start, one per start width
+   * in `PWM_STARTS`. The BRR blocks there must use filter 0, because a voice keyed on there has no
+   * prediction history. Empty for other waveforms.
+   */
+  starts: number[];
+}
+
+/**
+ * The block a PWM pair's second voice starts on, for a loop of `blocks` blocks: the start width
+ * snapped to the nearest of `PWM_STARTS`, then to a block. It is never block 0, where both voices
+ * would cancel out to silence.
+ */
+export function pwmStartBlock(blocks: number, start: number): number {
+  const snapped = PWM_STARTS.reduce((a, b) => (Math.abs(b - start) < Math.abs(a - start) ? b : a));
+  return Math.max(1, Math.min(blocks - 1, Math.round((snapped / 100) * blocks)));
+}
+
+/**
+ * A PWM saw holds exactly one cycle, so a block offset is a fixed phase. Its loop is a multiple of
+ * 4 blocks, so 25, 50 and 75 % are whole blocks. In the top octave a 64-sample loop is too long:
+ * its top note would need more than the pitch register's 4x. There the loop falls back to 2
+ * blocks, where every start width plays as 50 %.
+ */
+function pwmLoopLength(f: number): number {
+  const top = f * Math.pow(2, (SYNTH_SPAN - 1) / 12);
+  const quantum = 64 * top <= (FULL_RATE * MAX_PITCH) / 0x1000 ? 64 : 32;
+  return Math.max(quantum, Math.round(FULL_RATE / f / quantum) * quantum);
 }
 
 export function noteFrequency(note: number): number {
@@ -58,6 +90,7 @@ function harmonic(osc: Oscillator, h: number): { a: number; cos: boolean } {
 
 export function renderSynth(wave: SynthWave, rootNote: number): RenderedSynth {
   const f = noteFrequency(rootNote);
+  if (wave.pwm) return renderPwmSaw(wave, f);
   const osc2 = wave.osc2 && wave.osc2.level > 0 ? wave.osc2 : null;
   const ratio = osc2 ? Math.pow(2, Math.min(2, Math.max(-1, Math.round(osc2.octave)))) : 1;
   const step = Math.max(1, ratio);
@@ -78,26 +111,45 @@ export function renderSynth(wave: SynthWave, rootNote: number): RenderedSynth {
   const rate = (length * f) / cycles;
 
   const data = new Float64Array(length);
-  const brightCut = Math.pow(2, Math.min(100, Math.max(0, wave.brightness)) / 12.5);
-  const top = Math.pow(2, SYNTH_SPAN / 12);
-  const add = (osc: Oscillator, n: number, level: number) => {
-    const fo = (n * rate) / length;
-    for (let h = 1; h * n < length / 2 && h * fo * top < CLEAN_LIMIT; h++) {
-      const { a, cos } = harmonic(osc, h);
-      if (a === 0) continue;
-      const r = (h * fo) / f;
-      const g = (level * a) / Math.sqrt(1 + Math.pow(r / brightCut, 4));
-      const w = (2 * Math.PI * h * n) / length;
-      for (let i = 0; i < length; i++) data[i] += g * (cos ? Math.cos(w * i) : Math.sin(w * i));
-    }
-  };
-  add(wave.osc1, cycles, 1);
-  if (osc2) add(osc2, k + (detune === null ? 0 : 1), osc2.level / 100);
+  addHarmonics(data, wave.osc1, cycles, 1, rate, f, wave.brightness);
+  if (osc2) addHarmonics(data, osc2, k + (detune === null ? 0 : 1), osc2.level / 100, rate, f, wave.brightness);
+  return { pcm: normalise(data), rate, cycles, detune, starts: [] };
+}
 
+/** One saw cycle for a PWM pair, whatever `osc1` says (see `SynthWave.pwm`). */
+function renderPwmSaw(wave: SynthWave, f: number): RenderedSynth {
+  const length = pwmLoopLength(f);
+  const rate = length * f;
+  const data = new Float64Array(length);
+  addHarmonics(data, { wave: 'saw', width: 50 }, 1, 1, rate, f, wave.brightness);
+  const starts = [...new Set(PWM_STARTS.map((w) => pwmStartBlock(length / 16, w) * 16))];
+  return { pcm: normalise(data), rate, cycles: 1, detune: null, starts };
+}
+
+/**
+ * Adds an oscillator with `n` cycles in the loop. It keeps only the harmonics that stay below
+ * CLEAN_LIMIT up to SYNTH_SPAN above the root, shaped by the brightness low-pass.
+ */
+function addHarmonics(data: Float64Array, osc: Oscillator, n: number, level: number, rate: number, f: number, brightness: number): void {
+  const length = data.length;
+  const brightCut = Math.pow(2, Math.min(100, Math.max(0, brightness)) / 12.5);
+  const top = Math.pow(2, SYNTH_SPAN / 12);
+  const fo = (n * rate) / length;
+  for (let h = 1; h * n < length / 2 && h * fo * top < CLEAN_LIMIT; h++) {
+    const { a, cos } = harmonic(osc, h);
+    if (a === 0) continue;
+    const r = (h * fo) / f;
+    const g = (level * a) / Math.sqrt(1 + Math.pow(r / brightCut, 4));
+    const w = (2 * Math.PI * h * n) / length;
+    for (let i = 0; i < length; i++) data[i] += g * (cos ? Math.cos(w * i) : Math.sin(w * i));
+  }
+}
+
+function normalise(data: Float64Array): Int16Array {
   let peak = 0;
-  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(data[i]));
-  const pcm = new Int16Array(length);
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const pcm = new Int16Array(data.length);
   const scale = peak > 0 ? PEAK / peak : 0;
-  for (let i = 0; i < length; i++) pcm[i] = Math.round(data[i] * scale);
-  return { pcm, rate, cycles, detune };
+  for (let i = 0; i < data.length; i++) pcm[i] = Math.round(data[i] * scale);
+  return pcm;
 }

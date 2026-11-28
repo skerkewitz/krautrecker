@@ -37,6 +37,7 @@ file from a newer version is refused with a message instead of being read wrongl
 | 3 → 4 | Patterns become scenes, their tracks become song tracks and clips. See below. |
 | 4 → 5 | Samples may be synth waveforms. Old samples are recorded audio and stay as they are; the step exists so that an older build refuses a file whose synths it would play as silence. |
 | 5 → 6 | Tracks get mute and solo, both switched off. |
+| 6 → 7 | Devices may play PWM on two voices, and synth waveforms may be PWM saws. Old devices get PWM switched off; the step exists so that an older build refuses a file whose PWM leads it would play as plain saws. |
 
 New fields with a neutral value, such as a device's surround or tremolo, need no step of their own:
 `normalize` adds them with values that leave the sound unchanged.

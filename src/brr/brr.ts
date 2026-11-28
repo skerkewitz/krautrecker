@@ -103,11 +103,17 @@ export interface BrrEncodeResult {
  * does not drift. The first block and the loop start block are forced to filter 0, because their
  * prediction history differs between the first pass and later loop passes; filter 0 ignores it.
  */
-export function encodeBrr(pcm: Int16Array, loopStart: number | null): BrrEncodeResult {
+/**
+ * `cleanStarts` are further sample offsets (multiples of 16) where a voice may be keyed on, such as
+ * the second voice of a PWM pair. Like the first block and the loop start they use filter 0, because
+ * a voice that starts there has no prediction history.
+ */
+export function encodeBrr(pcm: Int16Array, loopStart: number | null, cleanStarts: readonly number[] = []): BrrEncodeResult {
   if (pcm.length % 16 !== 0) throw new Error('BRR input length must be a multiple of 16');
   if (loopStart !== null && loopStart % 16 !== 0) throw new Error('BRR loop start must be a multiple of 16');
   const blocks = Math.max(1, pcm.length / 16);
   const loopBlock = loopStart === null ? -1 : loopStart / 16;
+  const clean = new Set(cleanStarts.map((s) => s / 16));
   const data = new Uint8Array(blocks * BRR_BLOCK_BYTES);
   const hist = { p1: 0, p2: 0 };
   const nibbles = new Int8Array(16);
@@ -115,7 +121,7 @@ export function encodeBrr(pcm: Int16Array, loopStart: number | null): BrrEncodeR
 
   for (let b = 0; b < blocks; b++) {
     const base = b * 16;
-    const filters = b === 0 || b === loopBlock ? [0] : [0, 1, 2, 3];
+    const filters = b === 0 || b === loopBlock || clean.has(b) ? [0] : [0, 1, 2, 3];
     let bestErr = Infinity;
     let bestShift = 0;
     let bestFilter = 0;

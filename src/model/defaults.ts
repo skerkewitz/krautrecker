@@ -5,8 +5,9 @@ import type { Cell, Clip, Device, DeviceMode, Envelope, Project, Scene, Slot, Tr
  * Version 2 added effect columns, release/GAIN, tremolo, noise, pitch modulation, track mix and the
  * loop point. Version 3 added the song key, chord markers and line comments. Version 4 replaced
  * patterns by song tracks, clips and scenes. Version 5 added synth waveforms (`Sample.synth`). Version 6 added track mute and solo.
+ * Version 7 added PWM devices (`Device.pwm`, `SynthWave.pwm`).
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** Instant attack, no decay, full sustain: the note holds until key-off. */
 export const DEFAULT_ENVELOPE: Envelope = { attack: 15, decay: 7, sustainLevel: 7, sustainRate: 0 };
@@ -15,13 +16,14 @@ export const DEFAULT_ENVELOPE: Envelope = { attack: 15, decay: 7, sustainLevel: 
  * Device fields with their neutral values: a device with only these behaves exactly like a
  * version-1 device. The migration fills them in for old projects.
  */
-export const DEVICE_DEFAULTS: Pick<Device, 'gain' | 'release' | 'tremolo' | 'fineTune' | 'surround' | 'pitchModSource'> = {
+export const DEVICE_DEFAULTS: Pick<Device, 'gain' | 'release' | 'tremolo' | 'fineTune' | 'surround' | 'pitchModSource' | 'pwm'> = {
   gain: null,
   release: { mode: 'hardware', rate: 20 },
   tremolo: null,
   fineTune: 0,
   surround: false,
   pitchModSource: null,
+  pwm: null,
 };
 
 /** Track mix fields with their neutral values. */

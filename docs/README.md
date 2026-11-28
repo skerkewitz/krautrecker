@@ -14,8 +14,8 @@ about to change:
 | [song-model.md](song-model.md) | Tracks, clips, scenes, the order list, linked clips, track mix and slot overrides, mute and solo, harmony |
 | [file-format.md](file-format.md) | What the project file holds and leaves out; schema versions and migrations |
 | [effects.md](effects.md) | Every effect and its byte; how effects are resolved; global effects and the loop point |
-| [devices-and-samples.md](devices-and-samples.md) | Samples, devices, zones and modes; synth devices and their waveforms; BRR encoding and loop alignment |
-| [compiler.md](compiler.md) | The three compiler stages, voice groups and allocation, releases, noise, pitch modulation, volume and pan |
+| [devices-and-samples.md](devices-and-samples.md) | Samples, devices, zones and modes; synth devices and their waveforms; PWM on two voices; BRR encoding and loop alignment |
+| [compiler.md](compiler.md) | The three compiler stages, voice groups and allocation, PWM pairs, releases, noise, pitch modulation, volume and pan |
 | [dsp.md](dsp.md) | What the S-DSP model covers and leaves out; why loudness belongs in main volume |
 | [live-play.md](live-play.md) | How notes played live reuse the compiler's device rules |
 | [views.md](views.md) | The scene grid, song view and tracker, the piano roll's place in the bottom panel, and the selection they share |

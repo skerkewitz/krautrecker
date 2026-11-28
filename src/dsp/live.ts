@@ -81,7 +81,8 @@ export class LivePlayer {
     },
     () => '',
   );
-  private sounding: { note: LogicalNote; cursor: number }[] = [];
+  /** Notes that may still send events: how far each has sent its own and its PWM pair's. */
+  private sounding: { note: LogicalNote; cursor: number; pairCursor: number }[] = [];
   private pending: { lt: LiveTrack; column: number; cell: Cell }[] = [];
   private tick = 0;
   private samplesPerTick = 640;
@@ -247,21 +248,34 @@ export class LivePlayer {
           this.chip.routed(this.alloc, s.note, v, ev, t);
         }
       }
+      const pair = s.note.pair?.events ?? [];
+      while (s.pairCursor < pair.length && pair[s.pairCursor].tick <= t) {
+        const ev = pair[s.pairCursor++];
+        const v = this.alloc.applyEvent(s.note, ev, t, 1);
+        if (v >= 0) applyVoiceEvent(this.dsp, v, ev);
+      }
     }
     const fresh = ctx.notes.splice(0);
     markPitchModPairs(fresh);
     fresh.sort((x, y) => pitchModRank(x) - pitchModRank(y) || y.priority - x.priority || x.track - y.track || x.column - y.column || x.id - y.id);
     for (const n of fresh) {
       const a = this.alloc.assign(n, t);
+      for (const c of a.cut) applyVoiceEvent(this.dsp, c.voice, { tick: t, type: 'keyOff', source: c.note.keyOn.source });
       if (a.voice >= 0) {
         applyVoiceEvent(this.dsp, a.voice, n.keyOn);
         this.chip.assigned(this.alloc, n, a.voice, t);
       }
-      this.sounding.push({ note: n, cursor: n.events.length });
+      if (a.pairVoice >= 0 && n.pair) {
+        applyVoiceEvent(this.dsp, a.pairVoice, n.pair.keyOn);
+        this.chip.assigned(this.alloc, n, a.pairVoice, t, true);
+      }
+      this.sounding.push({ note: n, cursor: n.events.length, pairCursor: n.pair?.events.length ?? 0 });
     }
 
     // Notes that ended (released, replaced or finished) send nothing more.
-    this.sounding = this.sounding.filter((s) => s.note.heldEnd === Infinity || s.cursor < s.note.events.length);
+    this.sounding = this.sounding.filter(
+      (s) => s.note.heldEnd === Infinity || s.cursor < s.note.events.length || s.pairCursor < (s.note.pair?.events.length ?? 0),
+    );
     ctx.diagnostics.length = 0;
     ctx.globalEvents.length = 0;
     if (t % 64 === 0) this.alloc.prune();

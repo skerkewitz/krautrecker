@@ -29,6 +29,8 @@ export interface KeyOnData {
   volR: number;
   envelope: DspEnvelope;
   echo: boolean;
+  /** Start block other than 0: the second voice of a PWM pair, through its own directory entry. */
+  startBlock?: number;
 }
 
 interface EventBase {
@@ -50,6 +52,11 @@ export interface KeyOnEvent extends EventBase, KeyOnData {
   stolen?: boolean;
   /** The pitch had to be clamped to the 14-bit register range. */
   clamped?: boolean;
+  /**
+   * The second voice of a PWM pair: inverted, started later in the cycle and slightly detuned.
+   * `note` repeats the first voice's note; the analysis leaves this key-on out of the tuning.
+   */
+  pairVoice?: boolean;
 }
 
 export type VoiceEvent =
@@ -97,6 +104,8 @@ export type DiagnosticKind =
   | 'noiseClockConflict'
   | 'noiseOneShot'
   | 'pitchModUnavailable'
+  | 'pwmVoiceUnavailable'
+  | 'pwmWaveform'
   | 'aliasing'
   | 'detune'
   | 'chordClash'

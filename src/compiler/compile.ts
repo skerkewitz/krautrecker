@@ -80,13 +80,14 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   const alloc = allocateVoices(ctx.notes, usable, releaseTicks, totalTicks, diagnostics, (n) => describeNote(n, deviceName(n.deviceId)));
   ctx.globalEvents.push(...alloc.global);
 
-  // Voice demand: notes that want a voice at each tick, whether or not they got one.
+  // Voice demand: voices the notes want at each tick, whether or not they got them. A PWM pair wants two.
   const demandDiff = new Int32Array(totalTicks + 1);
   for (const n of ctx.notes) {
     const end = Math.min(n.heldEnd, n.naturalEnd, totalTicks);
     if (end <= n.startTick || n.startTick >= totalTicks) continue;
-    demandDiff[n.startTick]++;
-    demandDiff[end]--;
+    const voices = n.pair ? 2 : 1;
+    demandDiff[n.startTick] += voices;
+    demandDiff[end] -= voices;
   }
   const voiceUsage = lines.map(() => ({ used: 0, demand: 0 }));
   let demand = 0;
@@ -168,7 +169,10 @@ export function estimateAram(project: Project, built: Map<string, BuiltSample>, 
   let events = globalEvents;
   for (const lane of lanes) for (const e of lane) if (!e.auto) events++;
   const song = events * BYTES_PER_EVENT;
-  const directory = project.samples.length * DIRECTORY_ENTRY_BYTES;
+  // A voice keyed on later in a sample (a PWM pair's second voice) needs a directory entry of its own.
+  const starts = new Set<string>();
+  for (const lane of lanes) for (const e of lane) if (e.type === 'keyOn' && e.startBlock) starts.add(`${e.sampleSlot}:${e.startBlock}`);
+  const directory = (project.samples.length + starts.size) * DIRECTORY_ENTRY_BYTES;
   const driver = project.hardware.driverReserve;
   return {
     driver,

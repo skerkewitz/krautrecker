@@ -8,6 +8,7 @@ import { initChipNote, noiseEffectClock, switchNoise, withSurround, zoneNoiseClo
 import * as envelope from './envelope';
 import { pitchFor, playLengthSamples, selectZone, stereoVolume, zoneRoot } from './instrument';
 import { FxMemory } from './fxMemory';
+import { advancePwm, invert, mirrorEvent, newPwmPair, pairPitch, type PwmPair } from './pwm';
 import { collectGlobalFx, type GlobalFxCommand } from './globalFx';
 import type { Diagnostic, GlobalEvent, KeyOnEvent, SourceRef, VoiceEvent } from './ir';
 import { TrackMix } from './trackFx';
@@ -112,6 +113,17 @@ export interface LogicalNote {
    * then prefers a free voice whose upper neighbour is free too, so the pair can sit together.
    */
   pairAbove?: boolean;
+  /** PWM: the second voice this note plays on, with its own key-on and events (see pwm.ts). */
+  pair?: PairVoice;
+}
+
+/**
+ * The second voice of a PWM note. Stage 3 gives a paired note two voices and sends `keyOn` and
+ * `events` to the second one.
+ */
+export interface PairVoice {
+  keyOn: KeyOnEvent;
+  events: VoiceEvent[];
 }
 
 export interface ExpandContext {
@@ -170,6 +182,9 @@ interface Active {
   env: envelope.EnvState;
   /** Noise clock while the note plays noise, else null. */
   noise: number | null;
+  /** PWM phase of the note's second voice, or null for a note on one voice. */
+  pwm: PwmPair | null;
+  lastPairPitch: number;
 }
 
 interface HeldKey {
@@ -640,6 +655,19 @@ export class TrackProcessor {
       return null;
     }
     const playNote = device.mode === 'drum' && zone.fixedPitch !== undefined ? zone.fixedPitch : note;
+    const pwm = device.pwm ? newPwmPair(device.pwm, built, ctx.samplesPerTick) : null;
+    if (device.pwm && (!pwm || !sample.synth?.pwm)) {
+      diagnoseOnce(ctx, `pwmwave:${device.id}:${sample.id}`, {
+        kind: 'pwmWaveform',
+        severity: 'info',
+        category: 'hardware',
+        message: pwm
+          ? `"${device.name}" plays PWM with "${sample.name}", which is not a PWM saw: the two voices do not add up to a pulse of the set width.`
+          : `"${device.name}" plays PWM, but "${sample.name}" has no loop of at least two blocks, so its notes play on one voice.`,
+        source,
+        tick,
+      });
+    }
     const a: Active = {
       ln: null,
       device,
@@ -665,6 +693,8 @@ export class TrackProcessor {
       cellTouched: true,
       env: envelope.newEnvState(),
       noise: zoneNoiseClock(zone),
+      pwm,
+      lastPairPitch: -1,
     };
     this.actives.push(a);
     return a;
@@ -677,16 +707,20 @@ export class TrackProcessor {
     const dip = envelope.tremoloDip(dev.tremolo, a.age) + a.env.tremFx;
     a.age++;
     const { pitch, clamped } = pitchFor(a.pitch + a.vibFx + vib, a.root, a.sample.fineTune + dev.fineTune, a.built);
+    // The second voice of a PWM pair follows the first at a fixed offset; its phase moves per tick.
+    if (a.pwm && a.ln) advancePwm(a.pwm);
+    const pair = a.pwm ? pairPitch(a.pwm, pitch) : null;
     // Device, zone, note and track volume multiply; tremolo then dips the result; surround
     // inverts the right side last, so every volume write carries it.
     const volume = envelope.applyTremolo(Math.round((dev.volume * a.zone.volume * a.vol * this.mix.volume) / (127 * 127 * 127)), dip);
     const { volL, volR } = withSurround(dev, stereoVolume(volume, dev.pan + a.zone.pan + a.pan + this.mix.pan));
-    if (clamped) {
+    if (clamped || pair?.clamped) {
+      const what = clamped ? '' : ' for the second voice of its PWM pair';
       diagnoseOnce(ctx, `clamp:${dev.id}:${Math.round(a.pitch)}`, {
         kind: 'pitchClamped',
         severity: 'warning',
         category: 'hardware',
-        message: `${noteName(Math.round(a.pitch))} on "${dev.name}" is out of the pitch register's range (max about 2 octaves above the sample's root); clamped. Add a higher zone.`,
+        message: `${noteName(Math.round(a.pitch))} on "${dev.name}" is out of the pitch register's range${what} (max about 2 octaves above the sample's root); clamped. Add a higher zone.`,
         source: a.source,
         tick,
       });
@@ -725,27 +759,46 @@ export class TrackProcessor {
         heldEnd: Infinity,
         naturalEnd: tick + playTicks,
       };
+      if (a.pwm && pair) {
+        const second: KeyOnEvent = { ...keyOn, pitch: pair.pitch, volL: invert(volL), volR: invert(volR), startBlock: a.pwm.startBlock, pairVoice: true, auto: true };
+        delete second.clamped;
+        if (pair.clamped) second.clamped = true;
+        a.ln.pair = { keyOn: second, events: [] };
+      }
       initChipNote(ctx, a.ln, a, tick);
       ctx.notes.push(a.ln);
     } else {
       const env = envelope.envelopeChange(a.env);
-      if (env) a.ln.events.push({ tick, type: 'setEnvelope', envelope: env, source: a.source });
+      if (env) this.send(a, { tick, type: 'setEnvelope', envelope: env, source: a.source });
       if (pitch !== a.lastPitch) {
         const ev: VoiceEvent = { tick, type: 'setPitch', pitch, source: a.source };
         if (!a.cellTouched) ev.auto = true;
         if (clamped) ev.clamped = true;
         a.ln.events.push(ev);
       }
+      if (pair && a.ln.pair && pair.pitch !== a.lastPairPitch) {
+        const ev: VoiceEvent = { tick, type: 'setPitch', pitch: pair.pitch, source: a.source, auto: true };
+        if (pair.clamped) ev.clamped = true;
+        a.ln.pair.events.push(ev);
+      }
       if (volL !== a.lastVolL || volR !== a.lastVolR) {
         const ev: VoiceEvent = { tick, type: 'setVolume', volL, volR, source: a.source };
         if (!a.cellTouched) ev.auto = true;
-        a.ln.events.push(ev);
+        this.send(a, ev);
       }
     }
+    if (pair) a.lastPairPitch = pair.pitch;
     a.lastPitch = pitch;
     a.lastVolL = volL;
     a.lastVolR = volR;
     a.cellTouched = false;
+  }
+
+  /** Sends an event to the note's voice, and its mirror to the second voice of a PWM pair. */
+  private send(a: Active, ev: VoiceEvent): void {
+    const ln = a.ln!;
+    ln.events.push(ev);
+    if (ln.pair) ln.pair.events.push(mirrorEvent(ev));
   }
 
   /** Marks every sounding note as changed by the composer this tick (its events are not `auto`). */
@@ -758,9 +811,9 @@ export class TrackProcessor {
     this.drop(a);
     if (!a.ln) return;
     if (cut) {
-      a.ln.events.push({ tick, type: 'setVolume', volL: 0, volR: 0, source });
-      a.ln.events.push({ tick, type: 'keyOff', source });
-    } else a.ln.events.push(...envelope.releaseEvents(a.device.release, tick, source, this.ctx.samplesPerTick));
+      this.send(a, { tick, type: 'setVolume', volL: 0, volR: 0, source });
+      this.send(a, { tick, type: 'keyOff', source });
+    } else for (const ev of envelope.releaseEvents(a.device.release, tick, source, this.ctx.samplesPerTick)) this.send(a, ev);
     a.ln.heldEnd = Math.min(a.ln.heldEnd, tick);
   }
 
@@ -781,7 +834,7 @@ export class TrackProcessor {
     for (const a of [...this.actives]) {
       if (source) this.release(a, tick, source, false);
       else if (a.ln) {
-        a.ln.events.push({ tick, type: 'keyOff', source: a.source });
+        this.send(a, { tick, type: 'keyOff', source: a.source });
         a.ln.heldEnd = Math.min(a.ln.heldEnd, tick);
         this.drop(a);
       } else this.drop(a);

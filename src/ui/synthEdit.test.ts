@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProject } from '../model/defaults';
-import { createSynthDevice, deleteDevice, deviceSynth, duplicateDevice, removeZone, setDeviceSynth, SYNTH_PRESETS, SYNTH_ROOTS, synthSamplesOf } from './synthEdit';
+import {
+  createSynthDevice,
+  DEFAULT_PWM,
+  deleteDevice,
+  deviceSynth,
+  duplicateDevice,
+  removeZone,
+  setDevicePwm,
+  setDeviceSynth,
+  SYNTH_PRESETS,
+  SYNTH_ROOTS,
+  synthSamplesOf,
+} from './synthEdit';
 
 const saw = SYNTH_PRESETS.find((p) => p.name === 'Saw')!.wave;
 const square = SYNTH_PRESETS.find((p) => p.name === 'Square')!.wave;
@@ -49,6 +61,19 @@ describe('synth devices', () => {
     expect(after.devices.find((d) => d.id === 'dev_s')!.zones.length).toBe(6);
     expect(after.samples.some((s) => s.id === 'smp_96')).toBe(false);
     expect(after.samples.some((s) => s.id === 'smp_84')).toBe(true);
+  });
+
+  it('switch PWM on and off together with their waveforms', () => {
+    const pulse = SYNTH_PRESETS.find((p) => p.name === 'Pulse')!.wave;
+    const p = setDeviceSynth(withSynth(), 'dev_s', pulse);
+    const on = setDevicePwm(p, 'dev_s', DEFAULT_PWM);
+    const device = (q: typeof p) => q.devices.find((d) => d.id === 'dev_s')!;
+    expect(device(on).pwm).toEqual(DEFAULT_PWM);
+    expect(synthSamplesOf(on, device(on)).every((s) => s.synth!.pwm === true)).toBe(true);
+    const off = setDevicePwm(on, 'dev_s', null);
+    expect(device(off).pwm).toBeNull();
+    // Off again, the waveforms are the static pulse they were.
+    expect(synthSamplesOf(off, device(off)).map((s) => s.synth)).toEqual(synthSamplesOf(p, device(p)).map((s) => s.synth));
   });
 
   it('take their synth samples with them when deleted', () => {

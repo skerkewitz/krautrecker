@@ -41,7 +41,8 @@ const CACHE_LIMIT = 64;
 function cacheKey(s: Sample): string {
   if (s.synth) {
     // A synth waveform is rendered for its root note, so here the root does change the data.
-    const { osc1, osc2, brightness } = s.synth;
+    const { osc1, osc2, brightness, pwm } = s.synth;
+    if (pwm) return [s.id, 'pwm', s.rootNote, brightness].join('|');
     const o2 = osc2 ? [osc2.wave, osc2.width, osc2.octave, osc2.level, osc2.detune].join(',') : '-';
     return [s.id, 'synth', s.rootNote, osc1.wave, osc1.width, o2, brightness].join('|');
   }
@@ -108,8 +109,12 @@ export function buildSampleUncached(sample: Sample): BuiltSample {
 /** A synth waveform: the rendered loop is the whole sample, so it loops from the first block. */
 function buildSynth(sample: Sample): BuiltSample {
   const r = renderSynth(sample.synth!, sample.rootNote);
-  const enc = encodeBrr(r.pcm, 0);
+  const enc = encodeBrr(r.pcm, 0, r.starts);
   const notes = [`Synth loop: ${r.pcm.length} samples, ${r.cycles} cycle${r.cycles === 1 ? '' : 's'}, plays at ${r.rate.toFixed(0)} Hz at the root note.`];
+  if (r.starts.length > 0) {
+    const at = r.starts.map((s) => `${Math.round((100 * s) / r.pcm.length)} %`).join(', ');
+    notes.push(`PWM saw: the second voice can start at ${at} of the cycle.`);
+  }
   if (r.detune !== null) notes.push(`Second oscillator detuned by ${r.detune.toFixed(1)} cents.`);
   const highestFrequency = highestSignificantFrequency(r.pcm, r.rate, true);
   return { sampleId: sample.id, brr: enc.data, loopBlock: enc.loopBlock, length: r.pcm.length, effectiveRate: r.rate, notes, highestFrequency };

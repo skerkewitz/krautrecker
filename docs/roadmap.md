@@ -16,8 +16,13 @@ These are open on purpose, so that the prototype stays small:
   autosave uses is tested.
 - The BRR encoder runs on the main thread too. A 10-second sample takes a noticeable moment to import.
 - Note lengths are converted to ticks at the base tempo. After a tempo increase the allocator can free a
-  one-shot voice before its sample has finished, and after a decrease it holds voices too long. The fix
-  is a tempo map in the compiler.
+  one-shot voice before its sample has finished, and after a decrease it holds voices too long. A
+  bounded PWM sweep tracks its phase at the base tempo as well, so after a tempo change it turns too
+  early or too late and can run past its bounds. The fix is a tempo map in the compiler.
+- PWM is checked against the S-DSP model only. Two hardware questions stay open until Milestone 2 has a
+  driver and a test SPC can run on a real SNES: whether one KON write starts both voices' envelopes on
+  the same sample, and whether the DC offset that moves with the width stays inaudible behind the
+  console's AC-coupled output, also with echo.
 - Pitch slides, vibrato and tremolo freeze when a note is released, because the note leaves stage 2's
   active list at note-off.
 - Live play runs at the base tempo with the Hardware view's echo settings; it does not follow tempo or
@@ -42,5 +47,9 @@ These follow from the move to clips and scenes and are not started yet:
 - **Draw a synth waveform by its harmonics.** A drawbar editor that sets each harmonic's level, as on
   an organ, would give the synth timbres no preset wave has. The renderer already sums harmonics, so
   this is a new source for its amplitudes rather than a new renderer.
+- **More two-voice instruments.** The voice pair behind PWM is a general mechanism. The same two voices
+  in phase with a small detune would give a chorused dual saw without the long loops a detuned waveform
+  needs. A PWM with an exact width on one voice is possible too, by rewriting a double-buffered sample
+  while it plays, but it costs SPC700 time and so needs the driver first.
 - **Choose a synth's range.** A synth always gets seven octaves of waveforms. A range setting would
   create only the octaves a part plays, which matters for detuned synths and their ARAM.

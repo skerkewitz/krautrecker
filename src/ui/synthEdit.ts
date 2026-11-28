@@ -1,6 +1,6 @@
 import { newDevice, newZone } from '../model/defaults';
 import { noteName } from '../model/notes';
-import type { Device, Project, Sample, SynthWave } from '../model/types';
+import type { Device, Project, Pwm, Sample, SynthWave } from '../model/types';
 import { newId } from '../util/base64';
 
 /**
@@ -9,7 +9,11 @@ import { newId } from '../util/base64';
  * device's synth samples at once, so the device behaves like one synthesizer.
  */
 
-export const SYNTH_PRESETS: { name: string; wave: SynthWave }[] = [
+/** PWM settings a device starts with when PWM is switched on. */
+export const DEFAULT_PWM: Pwm = { mode: 'bounded', start: 50, rate: 1.5, min: 15, max: 85 };
+
+/** A preset: the waveform, and device settings that differ from a new device's. */
+export const SYNTH_PRESETS: { name: string; wave: SynthWave; device?: Partial<Device> }[] = [
   { name: 'Sine', wave: { osc1: { wave: 'sine', width: 50 }, osc2: null, brightness: 100 } },
   { name: 'Triangle', wave: { osc1: { wave: 'triangle', width: 50 }, osc2: null, brightness: 100 } },
   { name: 'Saw', wave: { osc1: { wave: 'saw', width: 50 }, osc2: null, brightness: 100 } },
@@ -17,6 +21,12 @@ export const SYNTH_PRESETS: { name: string; wave: SynthWave }[] = [
   { name: 'Pulse', wave: { osc1: { wave: 'pulse', width: 25 }, osc2: null, brightness: 100 } },
   { name: 'Saw + sub', wave: { osc1: { wave: 'saw', width: 50 }, osc2: { wave: 'square', width: 50, octave: -1, level: 60, detune: 0 }, brightness: 70 } },
   { name: 'Detuned saws', wave: { osc1: { wave: 'saw', width: 50 }, osc2: { wave: 'saw', width: 50, octave: 0, level: 100, detune: 12 }, brightness: 80 } },
+  {
+    name: 'PWM lead',
+    wave: { osc1: { wave: 'pulse', width: 50 }, osc2: null, brightness: 90, pwm: true },
+    // Two voices peak at up to twice one voice: volume 64 keeps a full-volume note out of the voice mix's clamp.
+    device: { mode: 'mono', volume: 64, pwm: { ...DEFAULT_PWM }, vibrato: { depth: 0.15, rate: 24, delay: 24, fadeIn: 24 } },
+  },
 ];
 
 /** Root notes of a new synth's samples: C1 to C7, one per octave. */
@@ -36,15 +46,21 @@ export function newSynthSample(name: string, rootNote: number, wave: SynthWave, 
   };
 }
 
-/** Adds a poly device covering the keyboard with one synth sample per octave. */
-export function createSynthDevice(p: Project, name: string, wave: SynthWave, ids?: { device: string; samples: string[] }): { project: Project; deviceId: string } {
+/** Adds a device (poly unless `settings` say otherwise) covering the keyboard with one synth sample per octave. */
+export function createSynthDevice(
+  p: Project,
+  name: string,
+  wave: SynthWave,
+  ids?: { device: string; samples: string[] },
+  settings: Partial<Device> = {},
+): { project: Project; deviceId: string } {
   const samples = SYNTH_ROOTS.map((root, i) => newSynthSample(`${name} ${noteName(root)}`, root, wave, ids?.samples[i]));
   const zones = samples.map((s, i) => {
     const low = i === 0 ? 0 : s.rootNote;
     const high = i === samples.length - 1 ? 127 : s.rootNote + 11;
     return newZone(s.id, [low, high]);
   });
-  const device = newDevice(name, 'poly', zones, ids?.device);
+  const device = { ...newDevice(name, settings.mode ?? 'poly', zones, ids?.device), ...structuredClone(settings) };
   return { project: { ...p, samples: [...p.samples, ...samples], devices: [...p.devices, device] }, deviceId: device.id };
 }
 
@@ -66,6 +82,28 @@ export function setDeviceSynth(p: Project, deviceId: string, wave: SynthWave): P
   const ids = new Set(synthSamplesOf(p, device).map((s) => s.id));
   if (ids.size === 0) return p;
   return { ...p, samples: p.samples.map((s) => (ids.has(s.id) ? { ...s, synth: structuredClone(wave) } : s)) };
+}
+
+/**
+ * Switches a device's PWM on with these settings, or off (null). Its synth waveforms follow: with
+ * PWM they hold the saw that two voices combine into the pulse, without it the static pulse again.
+ */
+export function setDevicePwm(p: Project, deviceId: string, pwm: Pwm | null): Project {
+  const device = p.devices.find((d) => d.id === deviceId);
+  if (!device) return p;
+  const ids = new Set(synthSamplesOf(p, device).map((s) => s.id));
+  return {
+    ...p,
+    devices: p.devices.map((d) => (d.id === deviceId ? { ...d, pwm: pwm && { ...pwm } } : d)),
+    samples: p.samples.map((s) => (ids.has(s.id) ? { ...s, synth: withPwm(s.synth!, pwm !== null) } : s)),
+  };
+}
+
+/** A waveform with the PWM saw flag set or removed. */
+export function withPwm(wave: SynthWave, on: boolean): SynthWave {
+  if (on) return { ...wave, pwm: true };
+  const { pwm: _, ...rest } = wave;
+  return rest;
 }
 
 /**

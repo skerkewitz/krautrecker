@@ -42,10 +42,10 @@ export function DevicePanel() {
     store.setUi({ selectedDeviceId: d.id });
   };
   const addSynth = (preset: number) => {
-    const { name, wave } = SYNTH_PRESETS[preset];
+    const { name, wave, device: settings } = SYNTH_PRESETS[preset];
     let id = '';
     store.update((p) => {
-      const r = createSynthDevice(p, name, wave);
+      const r = createSynthDevice(p, name, wave, undefined, settings);
       id = r.deviceId;
       return r.project;
     });
@@ -71,7 +71,7 @@ export function DevicePanel() {
       <div className="list">
         {devices.map((d) => (
           <div key={d.id} className={`list-item${d.id === selected ? ' active' : ''}`} onClick={() => store.setUi({ selectedDeviceId: d.id })}>
-            {d.name} <span className="dim right">{d.mode}</span>
+            {d.name} <span className="dim right">{d.pwm ? `${d.mode} · PWM` : d.mode}</span>
           </div>
         ))}
         {devices.length === 0 && <div className="dim pad">No devices yet.</div>}
@@ -128,7 +128,10 @@ function DeviceEditor({ device }: { device: Device }) {
       <div className="dim small">{mode.help}</div>
       <SynthSection device={device} />
       {usesVoices && (
-        <Row label="Max voices" title="Hardware voices this device may use at once. At the limit it steals its own oldest voice.">
+        <Row
+          label="Max voices"
+          title={`Hardware voices this device may use at once. At the limit it steals its own oldest voice.${device.pwm ? ' Each PWM note counts as two.' : ''}`}
+        >
           <Slider value={device.maxVoices} min={1} max={8} onChange={(v) => set({ maxVoices: v }, 'maxv')} />
         </Row>
       )}

@@ -35,6 +35,9 @@ const MIGRATIONS: Record<number, Migration> = {
   4: (raw) => ({ ...raw, schemaVersion: 5 }),
   // 5 -> 6: tracks get mute and solo; `normalize` adds them switched off.
   5: (raw) => ({ ...raw, schemaVersion: 6 }),
+  // 6 -> 7: devices may play PWM on two voices; `normalize` switches it off for old devices. The
+  // version makes older builds refuse files whose PWM leads they would play as plain saws.
+  6: (raw) => ({ ...raw, schemaVersion: 7 }),
 };
 
 interface OldTrack {

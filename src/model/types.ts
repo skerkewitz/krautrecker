@@ -166,6 +166,31 @@ export interface SynthWave {
    * timbre is the same on every key; 100 keeps every harmonic the hardware can play cleanly.
    */
   brightness: number;
+  /**
+   * Set on the waveforms of a device that plays its pulse by PWM (`Device.pwm`): the sample then
+   * holds one cycle of a saw, whatever `osc1` says, and two voices combine it into the pulse. Its
+   * loop is a multiple of 4 blocks so the second voice can start a quarter, half or three quarters
+   * into the cycle (see docs/devices-and-samples.md). `osc1` keeps the static pulse for when PWM
+   * is switched off again; `osc2` is not rendered.
+   */
+  pwm?: boolean;
+}
+
+/**
+ * Pulse-width modulation with two voices: both play the same saw, the second one inverted and
+ * started part of a cycle later, so their sum is a pulse whose width is that phase offset. A small
+ * pitch offset on the second voice makes the width move.
+ */
+export interface Pwm {
+  /** 'free' sweeps the width through 0..100 % and round again; 'bounded' turns at `min` and `max`. */
+  mode: 'free' | 'bounded';
+  /** Width at note-on in percent: 25, 50 or 75 (where the second voice starts in the cycle). */
+  start: number;
+  /** Modulation rate in Hz, 0.25..8: full cycles per second (free), or there and back (bounded). */
+  rate: number;
+  /** Bounded: the width stays between these, in percent (5..95, `min` < `max`). */
+  min: number;
+  max: number;
 }
 
 export type DeviceMode = 'mono' | 'legato' | 'poly' | 'arp' | 'drum';
@@ -269,6 +294,11 @@ export interface Device {
    * null = off.
    */
   pitchModSource: DeviceId | null;
+  /**
+   * Play every note on two voices that combine into a moving pulse (see `Pwm`); null = one voice
+   * per note. Meant for synth devices whose waveforms are PWM saws (`SynthWave.pwm`).
+   */
+  pwm: Pwm | null;
 }
 
 export interface Zone {

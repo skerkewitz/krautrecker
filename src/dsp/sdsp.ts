@@ -30,6 +30,11 @@ export interface KeyOnParams {
   volR: number;
   envelope: DspEnvelope;
   echo: boolean;
+  /**
+   * Block the voice starts on (default 0). On hardware this is a second directory entry for the
+   * sample, with the same loop address and a later start address (see compiler/pwm.ts).
+   */
+  startBlock?: number;
 }
 
 export interface EchoParams {
@@ -162,7 +167,7 @@ export class SDsp {
     const v = this.voices[voice];
     const sample = this.samples[p.sampleSlot];
     v.sample = sample ?? null;
-    v.block = 0;
+    v.block = p.startBlock ?? 0;
     v.bufIndex = 16;
     v.blockEnd = false;
     v.blockLoop = false;
