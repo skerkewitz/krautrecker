@@ -1,6 +1,6 @@
 import { Reg } from '../dsp/registers';
 import type { DspEnvelope } from '../dsp/sdsp';
-import { GLOBAL_STREAM, loopsOn, songTick, type DriverSong, type StreamOp } from './ops';
+import { GLOBAL_STREAM, loopsOn, songTick, type DriverSong, type KeyOnOp, type StreamOp } from './ops';
 
 /**
  * The register writes the driver makes, computed in TypeScript: a twin of the driver's tick
@@ -14,6 +14,9 @@ import { GLOBAL_STREAM, loopsOn, songTick, type DriverSong, type StreamOp } from
  * KON, and NON, PMON, EON and KOF only when they change. KOF is a level: it holds the voices whose
  * last key event on this tick was a key-off, which clears the bit of a voice keyed on again before
  * KON is written.
+ *
+ * A voice with an arp running plays its next step first on each tick the step is due, before the
+ * voice's stream operations.
  */
 
 export type Write = [register: number, value: number];
@@ -64,6 +67,14 @@ export class ReferenceDriver {
   private ons = 0;
   private offs = 0;
   private out: Write[] = [];
+  /** Per voice, the arp it is playing: steps left, the next step, ticks until it. */
+  private readonly arps: { steps: KeyOnOp[]; rate: number; left: number; next: number; wait: number }[] = Array.from({ length: 8 }, () => ({
+    steps: [],
+    rate: 1,
+    left: 0,
+    next: 0,
+    wait: 0,
+  }));
   tempo: { divisor: number; count: number };
   /** Per stream, its operations by song tick. */
   private readonly byTick: Map<number, StreamOp[]>[];
@@ -96,7 +107,14 @@ export class ReferenceDriver {
     const atTick = (stream: number) => this.byTick[stream].get(t) ?? [];
     const global = atTick(GLOBAL_STREAM);
     for (const op of loopsOn(song, n) ? [...song.loopRestore, ...global] : global) this.run(op, GLOBAL_STREAM);
-    for (let v = 0; v < 8; v++) for (const op of atTick(v)) this.run(op, v);
+    for (let v = 0; v < 8; v++) {
+      const arp = this.arps[v];
+      if (arp.left) {
+        if (arp.wait) arp.wait--;
+        else this.arpStep(v);
+      }
+      for (const op of atTick(v)) this.run(op, v);
+    }
 
     const w = (r: number, v: number) => this.out.push([r, v]);
     if (this.non !== this.nonOut) w(Reg.NON, (this.nonOut = this.non));
@@ -107,25 +125,44 @@ export class ReferenceDriver {
     return this.out;
   }
 
+  /** Plays an arp's next step and counts it. */
+  private arpStep(voice: number): void {
+    const arp = this.arps[voice];
+    this.keyOn(arp.steps[arp.next], voice);
+    arp.next = (arp.next + 1) % arp.steps.length;
+    arp.left--;
+    arp.wait = arp.rate - 1;
+  }
+
+  private keyOn(o: KeyOnOp, voice: number): void {
+    const w = (r: number, v: number) => this.out.push([r, v]);
+    const base = voice << 4;
+    const bit = 1 << voice;
+    const [a1, a2] = envelopeBytes(o.envelope);
+    w(base | Reg.VOLL, o.volL);
+    w(base | Reg.VOLR, o.volR);
+    w(base | Reg.PL, o.pitch & 0xff);
+    w(base | Reg.PH, o.pitch >> 8);
+    w(base | Reg.SRCN, o.srcn);
+    w(base | Reg.ADSR1, a1);
+    w(base | (o.envelope.mode === 'gain' ? Reg.GAIN : Reg.ADSR2), a2);
+    this.ons |= bit;
+    this.offs &= ~bit;
+    this.eon = o.echo ? this.eon | bit : this.eon & ~bit;
+  }
+
   private run(o: StreamOp, voice: number): void {
     const w = (r: number, v: number) => this.out.push([r, v]);
     const base = voice << 4;
     const bit = 1 << voice;
     switch (o.op) {
-      case 'keyOn': {
-        const [a1, a2] = envelopeBytes(o.envelope);
-        w(base | Reg.VOLL, o.volL);
-        w(base | Reg.VOLR, o.volR);
-        w(base | Reg.PL, o.pitch & 0xff);
-        w(base | Reg.PH, o.pitch >> 8);
-        w(base | Reg.SRCN, o.srcn);
-        w(base | Reg.ADSR1, a1);
-        w(base | (o.envelope.mode === 'gain' ? Reg.GAIN : Reg.ADSR2), a2);
-        this.ons |= bit;
-        this.offs &= ~bit;
-        this.eon = o.echo ? this.eon | bit : this.eon & ~bit;
+      case 'keyOn':
+        this.keyOn(o, voice);
         return;
-      }
+      case 'arp':
+        Object.assign(this.arps[voice], { steps: o.steps, rate: o.rate, left: o.count, next: 0 });
+        this.arpStep(voice);
+        return;
       case 'keyOff':
         this.offs |= bit;
         return;

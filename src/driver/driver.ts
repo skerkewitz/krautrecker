@@ -45,7 +45,14 @@ count   = $45               ; timer periods per tick
 periods = $46               ; periods left until the next tick, signed
 tmp     = $47
 tick    = $48               ; ticks played, a word
-VARS_END = $4A
+q       = $4A               ; an arp step being played, a word
+arpList = $4C               ; per stream: its arp's list of steps
+arpLeft = $5E               ; steps left to play, a word
+arpRate = $70               ; ticks per step
+arpWait = $82               ; ticks until the next step
+arpLen  = $94               ; steps in the list
+arpNext = $A6               ; the next step
+VARS_END = $B8
 
         .org ${hex(DRIVER_ADDRESS)}
 start:  MOV X, #$EF
@@ -142,12 +149,9 @@ playTick: MOV ons, #0
 @done:  INCW tick
         RET
 
-; Plays stream X / 2 for this tick: counts down its wait, or runs its operations up to the next wait.
-stream: MOV A, wait+X
-        BEQ @run
-        DEC wait+X
-        RET
-@run:   MOV sx, X
+; Plays stream X / 2 for this tick: first its arp's step if one is due, then its operations up to
+; the next wait, or a tick of the wait.
+stream: MOV sx, X
         MOV A, X
         ASL A
         ASL A
@@ -155,7 +159,19 @@ stream: MOV A, wait+X
         MOV vbase, A
         MOV A, !bits+X
         MOV vbit, A
-        MOV A, ptr+X
+        MOV A, arpLeft+X
+        OR A, arpLeft+1+X
+        BEQ @noArp
+        MOV A, arpWait+X
+        BEQ @step
+        DEC arpWait+X
+        BRA @noArp
+@step:  CALL arpStep
+@noArp: MOV A, wait+X
+        BEQ @run
+        DEC wait+X
+        RET
+@run:   MOV A, ptr+X
         MOV p, A
         MOV A, ptr+1+X
         MOV p+1, A
@@ -214,11 +230,66 @@ keyOn:  MOV A, vbase
         CALL put
         CALL put
         CALL put
-        OR ons, vbit
+keyedOn: OR ons, vbit
         MOV A, vbit
         EOR A, #$FF
         AND A, offs
         MOV offs, A
+        RET
+
+; Plays the next step of stream X's arp, and counts it.
+arpStep: MOV A, arpList+X
+        MOV q, A
+        MOV A, arpList+1+X
+        MOV q+1, A
+        MOV A, arpNext+X
+        MOV Y, #8
+        MUL YA
+        ADDW YA, q
+        MOVW q, YA
+        MOV Y, #0
+        MOV A, [q]+Y        ; bit 0: GAIN, bit 1: echo
+        INC Y
+        MOV tmp, A
+        MOV A, vbase
+        MOV DSPADDR, A
+@put:   MOV A, [q]+Y        ; VOLL, VOLR, PL, PH, SRCN, ADSR1
+        INC Y
+        MOV DSPDATA, A
+        INC DSPADDR
+        CMP Y, #7
+        BNE @put
+        MOV A, vbase
+        OR A, #${hex(Reg.ADSR2)}
+        BBC tmp.0, @adsr
+        OR A, #${hex(Reg.GAIN)}
+@adsr:  MOV DSPADDR, A
+        MOV A, [q]+Y
+        MOV DSPDATA, A
+        CALL keyedOn
+        MOV A, vbit
+        BBS tmp.1, @echo
+        EOR A, #$FF
+        AND A, eon
+        BRA @eon
+@echo:  OR A, eon
+@eon:   MOV eon, A
+        MOV A, arpNext+X
+        INC A
+        CMP A, arpLen+X
+        BNE @next
+        MOV A, #0
+@next:  MOV arpNext+X, A
+        MOV A, arpLeft+X
+        SETC
+        SBC A, #1
+        MOV arpLeft+X, A
+        MOV A, arpLeft+1+X
+        SBC A, #0
+        MOV arpLeft+1+X, A
+        MOV A, arpRate+X
+        DEC A
+        MOV arpWait+X, A
         RET
 
 ; GAIN mode: ADSR1 (selected) to 0, then GAIN from the stream.
@@ -378,6 +449,43 @@ op_silence: MOV DSPADDR, #${hex(Reg.FLG)}
         MOV DSPDATA, A
         MOV DSPADDR, #${hex(Reg.PMON)}
         MOV DSPDATA, A
+        JMP !next
+
+; An arp: its step count, rate and list length, then the list. Plays the first step now and moves
+; the stream past the list.
+op_arp: MOV X, sx
+        MOV A, [p]+Y
+        INC Y
+        MOV arpLeft+X, A
+        MOV A, [p]+Y
+        INC Y
+        MOV arpLeft+1+X, A
+        MOV A, [p]+Y
+        INC Y
+        MOV arpRate+X, A
+        MOV A, [p]+Y
+        INC Y
+        MOV arpLen+X, A
+        MOV A, Y
+        CLRC
+        ADC A, p
+        MOV arpList+X, A
+        MOV A, p+1
+        ADC A, #0
+        MOV arpList+1+X, A
+        MOV A, #0
+        MOV arpNext+X, A
+        CALL arpStep
+        MOV A, arpList+X
+        MOV p, A
+        MOV A, arpList+1+X
+        MOV p+1, A
+        MOV A, arpLen+X
+        MOV Y, #8
+        MUL YA
+        ADDW YA, p
+        MOVW p, YA
+        MOV Y, #0
         JMP !next
 
 operations: .word ${OPERATIONS.map((o) => `op_${o}`).join(', ')}
