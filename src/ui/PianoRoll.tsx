@@ -10,6 +10,8 @@ import { openInTracker, selectSlot } from './navigate';
 import { addNote, deleteNote, effectiveVolumes, moveNote, noteAt, resizeNote, rollNotes, setNoteValue, type NotePos } from './rollEdit';
 import { editClip, newClipInSlot } from './sceneEdit';
 import { Field, store, useStore } from './store';
+import { Divider, IslandToolbar, LinkMark, TrackChip } from './kit';
+import { palette } from './palette';
 import { trackColor } from './theme';
 
 /**
@@ -258,7 +260,8 @@ function RollEditor({ clip }: { clip: Clip }) {
 
   const width = clip.lines * lw;
   const height = pitches.length * rh;
-  const gridBg = `repeating-linear-gradient(90deg, #4a5262 0 1px, transparent 1px ${lw * lpb * 4}px), repeating-linear-gradient(90deg, #2c313b 0 1px, transparent 1px ${lw * lpb}px), repeating-linear-gradient(90deg, #1e2229 0 1px, transparent 1px ${lw}px)`;
+  // Bar, beat and step lines in three clearly different weights, so a note's step can be counted.
+  const gridBg = `repeating-linear-gradient(90deg, ${palette.dividerStrong} 0 1px, transparent 1px ${lw * lpb * 4}px), repeating-linear-gradient(90deg, ${palette.divider} 0 1px, transparent 1px ${lw * lpb}px), repeating-linear-gradient(90deg, ${palette.border} 0 1px, transparent 1px ${lw}px)`;
   const fxOnly = clip.cells.flatMap((row, line) => row.map((cell, column) => ({ cell, line, column })).filter((x) => x.cell?.fx?.some((f) => f) && typeof x.cell.note !== 'number'));
   const openCell = (line: number, column: number) => {
     openInTracker(scene.id, index);
@@ -486,7 +489,7 @@ function RollBar({ project, sceneId, index, clip, children }: { project: ReturnT
   const uses = clip ? (clipUses(project).get(clip.id) ?? 0) : 0;
   const lpBar = Math.max(1, project.timing.linesPerBeat * 4);
   return (
-    <div className="pr-bar">
+    <IslandToolbar className="pr-bar">
       <label>
         Track
         <select value={index} onChange={(e) => selectSlot(sceneId, Number(e.target.value))}>
@@ -509,13 +512,13 @@ function RollBar({ project, sceneId, index, clip, children }: { project: ReturnT
       </label>
       {clip && (
         <span className="pr-clip" title={uses > 1 ? `Linked: this clip plays in ${uses} scenes, and edits change all of them` : 'Plays only in this scene'}>
-          <span className="sg-chip" style={{ background: trackColor(index) }} /> <b>{clip.name || '(clip)'}</b> · {lengthLabel(clip.lines, lpBar)}
-          {uses > 1 && <span className="sg-link"> ⛓{uses}</span>}
+          <TrackChip index={index} size="sm" /> <b>{clip.name || '(clip)'}</b> · {lengthLabel(clip.lines, lpBar)}
+          {uses > 1 && <> <LinkMark count={uses} /></>}
         </span>
       )}
-      <span className="sv-sep" />
+      <Divider />
       {children}
       {clip && <button onClick={() => openInTracker(sceneId, index)}>Open in tracker</button>}
-    </div>
+    </IslandToolbar>
   );
 }

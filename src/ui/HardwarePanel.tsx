@@ -1,6 +1,6 @@
 import type { EchoSettings, HardwareSettings } from '../model/types';
 import { store, useStore } from './store';
-import { NumberInput, Row, Slider } from './widgets';
+import { NumberInput, Row, Section, Slider } from './kit';
 
 const FIR_PRESETS: Record<string, number[]> = {
   'Flat (no filter)': [127, 0, 0, 0, 0, 0, 0, 0],
@@ -30,8 +30,7 @@ export function HardwarePanel() {
           <NumberInput value={hw.driverReserve} min={0} max={32768} step={256} onChange={(v) => set({ driverReserve: v }, 'drv')} width={80} />
           <span className="dim">bytes</span>
         </Row>
-        <fieldset>
-          <legend>Echo (one global unit)</legend>
+        <Section title="Echo (one global unit)">
           <Row label="Delay" title="Each 16 ms step costs 2 KB of ARAM.">
             <Slider value={hw.echo.delay} min={0} max={15} onChange={(v) => setEcho({ delay: v }, 'edl')} format={(v) => `${v * 16} ms · ${v * 2} KB`} />
           </Row>
@@ -64,7 +63,7 @@ export function HardwarePanel() {
             ))}
           </div>
           <div className="dim small">FIR taps 0–7 (signed 8-bit). The sum should stay near 127 to avoid runaway feedback.</div>
-        </fieldset>
+        </Section>
       </div>
     </div>
   );

@@ -13,6 +13,8 @@ import { showRoll } from './navigate';
 import { Field, setLayout, store, useStore } from './store';
 import { Toolbar } from './Toolbar';
 import { ActivityBar, BottomPanel, LeftSidebar, Sash, StatusBar } from './Workbench';
+import { Island, IslandHeader, Tab, TabBar } from './kit';
+import './kit.css';
 import './App.css';
 
 function isTextInput(el: EventTarget | null): boolean {
@@ -29,13 +31,13 @@ const VIEW_KEYS: Record<string, MainView> = { Digit1: 'song', Digit2: 'scenes', 
 /** Tabs above the editor area: the song timeline, the scene grid and the tracker. */
 function ViewTabs({ view }: { view: MainView }) {
   return (
-    <div className="view-tabs" role="tablist" aria-label="Editor view">
+    <TabBar label="Editor view">
       {VIEWS.map((v) => (
-        <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'active' : ''} title={`${v.label} (${v.key})`} onClick={() => setLayout({ mainView: v.id })}>
+        <Tab key={v.id} active={view === v.id} title={`${v.label} (${v.key})`} onClick={() => setLayout({ mainView: v.id })}>
           {v.label}
-        </button>
+        </Tab>
       ))}
-    </div>
+    </TabBar>
   );
 }
 
@@ -158,10 +160,17 @@ export function App() {
           </>
         )}
         <div className="editor-column">
-          <section className="editor-area">
-            <ViewTabs view={layout.mainView} />
+          <Island
+            className="editor-area"
+            label="Editor"
+            header={
+              <IslandHeader>
+                <ViewTabs view={layout.mainView} />
+              </IslandHeader>
+            }
+          >
             {layout.mainView === 'scenes' ? <SceneGrid /> : layout.mainView === 'song' ? <SongView /> : <SceneEditor />}
-          </section>
+          </Island>
           {layout.bottomOpen && (
             <>
               <Sash side="bottom" />
@@ -174,9 +183,11 @@ export function App() {
         {layout.rightOpen && (
           <>
             <Sash side="right" />
-            <aside style={{ width: layout.rightWidth }} className="sidebar right">
-              <IRView />
-            </aside>
+            <div style={{ width: layout.rightWidth }} className="sidebar-slot">
+              <Island label="IR view" header={<IslandHeader title="IR view" />}>
+                <IRView />
+              </Island>
+            </div>
           </>
         )}
       </div>

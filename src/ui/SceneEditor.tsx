@@ -40,8 +40,8 @@ import {
 } from './sceneEdit';
 import { MuteSolo, useSilent } from './MuteSolo';
 import { Field, FIELD_COUNT, fxField, store, useStore } from './store';
-import { measureChar, prepareCanvas, theme } from './theme';
-import { NumberInput } from './widgets';
+import { measureChar, prepareCanvas, theme, trackColor } from './theme';
+import { IslandToolbar, NumberInput, ValueField } from './kit';
 
 /** Characters per note column: "C-4 7F 40 0 U08 V23" plus a gap. */
 const COL_CHARS = 20;
@@ -476,7 +476,7 @@ function TrackHeader({ grid, index, width, active }: { grid: SceneGrid; index: n
   return (
     <div className={`track-header${active ? ' active' : ''}${silent ? ' silent' : ''}`} style={{ width }} onMouseDown={() => t.track.deviceId && store.setUi({ selectedDeviceId: t.track.deviceId })}>
       <div className="th-row">
-        <span className="th-num" title={t.track.name}>
+        <span className="th-num" title={t.track.name} style={{ background: trackColor(index) }}>
           {index + 1}
         </span>
         <select
@@ -538,15 +538,15 @@ function TrackMixRow({ grid, index }: { grid: SceneGrid; index: number }) {
   const own = (k: 'volume' | 'pan' | 'transpose') => (t.slot?.[k] !== undefined ? 'override' : '');
   return (
     <div className="th-row th-mix">
-      <label className={own('volume')} title={`Volume this scene starts the track with (0-127), multiplied into every note. The track's own is ${t.track.volume}. M and K change it until the scene ends.`}>
-        V<NumberInput value={t.volume} min={0} max={127} onChange={(v) => set({ volume: v }, 'vol')} width={34} />
-      </label>
-      <label className={own('pan')} title={`Pan this scene starts the track with (-64..63), added to every note's pan. The track's own is ${t.track.pan}. X changes it until the scene ends.`}>
-        P<NumberInput value={t.pan} min={-64} max={63} onChange={(v) => set({ pan: v }, 'pan')} width={34} />
-      </label>
-      <label className={own('transpose')} title="Transpose in this scene, in semitones, added to every note before the zone is chosen.">
-        T<NumberInput value={t.transpose} min={-48} max={48} onChange={(v) => set({ transpose: v }, 'tr')} width={30} />
-      </label>
+      <ValueField label="V" highlight={own('volume') !== ''} title={`Volume this scene starts the track with (0-127), multiplied into every note. The track's own is ${t.track.volume}. M and K change it until the scene ends.`}>
+        <NumberInput value={t.volume} min={0} max={127} onChange={(v) => set({ volume: v }, 'vol')} width={34} />
+      </ValueField>
+      <ValueField label="P" highlight={own('pan') !== ''} title={`Pan this scene starts the track with (-64..63), added to every note's pan. The track's own is ${t.track.pan}. X changes it until the scene ends.`}>
+        <NumberInput value={t.pan} min={-64} max={63} onChange={(v) => set({ pan: v }, 'pan')} width={34} />
+      </ValueField>
+      <ValueField label="T" highlight={own('transpose') !== ''} title="Transpose in this scene, in semitones, added to every note before the zone is chosen.">
+        <NumberInput value={t.transpose} min={-48} max={48} onChange={(v) => set({ transpose: v }, 'tr')} width={30} />
+      </ValueField>
     </div>
   );
 }
@@ -556,7 +556,7 @@ function SceneBar({ grid }: { grid: SceneGrid }) {
   const ui = useStore((s) => s.ui);
   const scene = grid.scene;
   return (
-    <div className="pattern-bar">
+    <IslandToolbar className="pattern-bar">
       <label>
         Scene
         <select value={scene.id} onChange={(e) => store.setUi({ currentSceneId: e.target.value, orderIndex: store.getState().project.order.indexOf(e.target.value) })}>
@@ -594,7 +594,7 @@ function SceneBar({ grid }: { grid: SceneGrid }) {
       <span className="hint">
         {ui.editMode ? 'EDIT' : 'play'} · oct {ui.octave} · step {ui.editStep}
       </span>
-    </div>
+    </IslandToolbar>
   );
 }
 
