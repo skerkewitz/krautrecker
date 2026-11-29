@@ -180,6 +180,6 @@ The driver's test runs it in an SPC700 emulator on every demo song, logs its DSP
 requires them to equal the IR's register writes. superdevkit compares its own sound the same way. The
 SPC700 core itself can be checked opcode by opcode against the
 [SingleStepTests SPC700 suite](https://github.com/SingleStepTests/spc700), and Mesen, which plays
-`.spc` files headless, can serve as an outside reference. The driver also needs an SPC700 assembler;
-one written in TypeScript keeps the toolchain at Node. superdevkit will need an SPC700 emulator too, so
+`.spc` files headless, can serve as an outside reference. The driver is written for Krautrecker's own SPC700
+assembler ([spc700-assembler.md](spc700-assembler.md)), which keeps the toolchain at Node. superdevkit will need an SPC700 emulator too, so
 a shared set of test logs (a song and its expected DSP writes per tick) could check all of them.

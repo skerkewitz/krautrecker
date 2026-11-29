@@ -10,14 +10,14 @@ topic document for the part you change before structural changes.
 1. **The project file is the only source.** Never store IR, BRR data or other derived data in the
    project. The IR is rebuilt from the project on every change.
 2. **The compiler is deterministic.** No `Math.random()`, `Date`, locale or iteration over object keys
-   in `src/compiler/`, `src/brr/` or `src/dsp/`. Randomness uses `mulberry32` seeded from
+   in `src/compiler/`, `src/brr/`, `src/dsp/` or `src/spc700/`. Randomness uses `mulberry32` seeded from
    `project.seed`. The determinism tests in `src/compiler/compile.test.ts` must stay green.
 3. **One playback path.** The song is only ever played from compiled IR through `Sequencer` and `SDsp`.
    Live play goes through `LivePlayer`, which reuses the compiler's `TrackProcessor` and
    `VoiceAllocator`; put device rules there, never in a separate live-only path, and never play
    high-level data directly.
-4. **The core stays pure.** `model`, `compiler`, `brr`, `dsp` (except `worklet.ts`) and `util` must not
-   touch the DOM, so they run in tests and in the AudioWorklet.
+4. **The core stays pure.** `model`, `compiler`, `brr`, `dsp` (except `worklet.ts`), `spc700` and `util`
+   must not touch the DOM, so they run in tests and in the AudioWorklet.
 5. **Hardware limits are shown, not enforced.** When the composer exceeds a limit, the compiler
    resolves it and emits a `Diagnostic` with a `SourceRef`; it never refuses input.
 6. **Schema changes need a migration.** Bump `SCHEMA_VERSION` in `src/model/defaults.ts` and add a step
