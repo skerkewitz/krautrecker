@@ -36,6 +36,7 @@ export const theme = {
   // Parts of the ARAM bar that have no colour of their own elsewhere.
   aramDriver: '#6c7a96',
   aramDirectory: '#a0a8b8',
+  aramEffects: '#5f8f8a',
   reserved: '#24181c',
 };
 

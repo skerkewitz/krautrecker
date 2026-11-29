@@ -47,6 +47,15 @@ const MIGRATIONS: Record<number, Migration> = {
     }),
     schemaVersion: 8,
   }),
+  // 8 -> 9: `driverReserve` stood in for the driver's size before there was a driver. The driver
+  // now has a fixed place in ARAM, so the field goes; the reserve for sound effects that replaces
+  // it starts at 0, its default, filled in by `normalize`.
+  8: (raw) => {
+    const hardware = raw.hardware as Raw | undefined;
+    if (!hardware) return { ...raw, schemaVersion: 9 };
+    const { driverReserve: _, ...rest } = hardware;
+    return { ...raw, hardware: rest, schemaVersion: 9 };
+  },
 };
 
 interface OldTrack {

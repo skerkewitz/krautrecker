@@ -146,15 +146,17 @@ Surround inverts a device's right channel, the classic SNES widening trick. It i
 volume calculation, so every volume write, including tremolo and track mix changes, keeps the
 inversion.
 
-## Volume, pan and the ARAM estimate
+## Volume, pan and the ARAM figure
 
 Device, zone, note and track volume multiply, tremolo then dips the result, and surround inverts the
 right side last. Pan adds device, zone, note and track pan, and the pan law keeps the centre at full
 volume on both sides, attenuating only the far side. That way a centred note is exactly as loud as
 before, and panning never makes a sound quieter than leaving it centred.
 
-The ARAM estimate adds the assumed driver size (8 KB by default), 4 bytes per sample directory entry
-(one per sample, plus one per later start block a PWM pair keys on), the real BRR sizes, the echo buffer (2 KB per 16 ms of delay) and the song data. Song data is a rough
-guess until the driver has a song format: 3 bytes per IR event not marked `auto`. Per-tick events from
-slides and vibrato are excluded, but arp steps count, at less than a key-on really takes.
-`npm run size` sizes the song data for several driver designs ([driver.md](driver.md)).
+The ARAM figure follows the layout of the sound driver's release ([driver.md](driver.md)). It adds
+the 2 KB below the song data (the driver, its variables and the stack), the song data in the driver's
+format up to the next page, the directory page, the real BRR sizes, the reserve the game keeps for its
+sound effects (`effectsReserve`), and the echo buffer for the longest delay the song uses (2 KB per
+16 ms). The song data is encoded on every compile, which costs a few milliseconds. A song the driver
+cannot encode, or one that needs more than the directory's 64 entries (one per sample, plus one per
+later start block a PWM pair keys on), gets a `driverLimit` error.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BRR_BLOCK_BYTES, decodeBlock } from '../brr/brr';
 import { buildSample } from '../brr/sampleBuild';
+import { driverSong } from '../driver/ops';
 import { noteFrequency, renderSynth } from '../brr/synth';
 import { LivePlayer, liveSetupFor } from '../dsp/live';
 import { SDsp } from '../dsp/sdsp';
@@ -191,11 +192,11 @@ describe('a PWM note in the compiler', () => {
     }
   });
 
-  it('counts two voices in the voice demand, and one more directory entry in the ARAM estimate', () => {
+  it('counts two voices in the voice demand, and one more directory entry for the driver', () => {
     const p = pwmSong([[0, 0, { note: 60 }]]);
     const ir = compileSong(p);
     expect(ir.voiceUsage[0]).toEqual({ used: 2, demand: 2 });
-    expect(ir.aram.directory).toBe((p.samples.length + 1) * 4);
+    expect(driverSong(ir).directory).toHaveLength(p.samples.length + 1);
   });
 
   it('warns when a sample cannot carry a pair, and plays it on one voice', () => {

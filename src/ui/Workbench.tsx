@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { downloadProject, parseProject } from '../io/projectFile';
+import { downloadExport, downloadProject, parseProject } from '../io/projectFile';
 import { emptyProject } from '../model/defaults';
 import { DEMOS } from '../model/demos';
 import type { Project } from '../model/types';
@@ -76,6 +76,16 @@ function MainMenu() {
     };
   }, [open]);
 
+  // The export renders the preview, which takes a few seconds: say so first, then let the
+  // message paint before the work starts.
+  const exportForSnes = () => {
+    store.setUi({ message: 'Exporting for SNES…' });
+    setTimeout(() => {
+      const out = downloadExport(store.getState().project);
+      const errors = out.diagnostics.filter((d) => d.severity === 'error');
+      store.setUi({ message: errors.length ? `Exported with ${errors.length} error(s): ${errors[0].message}` : `Exported ${(out.zip.length / 1024).toFixed(0)} KB for SNES.` });
+    }, 50);
+  };
   const run = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -107,6 +117,7 @@ function MainMenu() {
           <MenuItem label="New project" onClick={run(() => replace(emptyProject, 'an empty project'))} />
           <MenuItem label="Open…" onClick={run(() => fileRef.current?.click())} />
           <MenuItem label="Save" hint="downloads .json" onClick={run(() => downloadProject(store.getState().project))} />
+          <MenuItem label="Export for SNES" hint="downloads .zip" title="The driver, song data, samples, a preview and a .spc, for a game's build" onClick={run(exportForSnes)} />
           <div className="menu-sep" />
           {DEMOS.map((d) => (
             <MenuItem key={d.id} label={`Demo: ${d.title}`} title={d.about} onClick={run(() => replace(d.make, `the demo "${d.title}"`))} />
@@ -263,7 +274,7 @@ export function StatusBar() {
       <button className={peak > available ? 'bad' : ''} onClick={() => open('voices')} title="Peak voice demand / voices available">
         Voices {peak}/{available}
       </button>
-      <button className={ir.aram.total > ir.aram.capacity ? 'bad' : ''} onClick={() => open('aram')} title="ARAM estimate">
+      <button className={ir.aram.total > ir.aram.capacity ? 'bad' : ''} onClick={() => open('aram')} title="ARAM use">
         ARAM {(ir.aram.total / 1024).toFixed(1)} / 64 KB
       </button>
       <button onClick={() => open('diagnostics')} title="Errors and warnings">

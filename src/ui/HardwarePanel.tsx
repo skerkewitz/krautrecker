@@ -26,8 +26,8 @@ export function HardwarePanel() {
         <Row label="Main vol R" title="Negative values invert the phase of that side.">
           <Slider value={hw.mainVolumeR} min={-128} max={127} onChange={(v) => set({ mainVolumeR: v }, 'mvolr')} />
         </Row>
-        <Row label="Driver reserve" title="ARAM assumed for the sound driver code until Milestone 2 picks a driver.">
-          <NumberInput value={hw.driverReserve} min={0} max={32768} step={256} onChange={(v) => set({ driverReserve: v }, 'drv')} width={80} />
+        <Row label="SFX reserve" title="ARAM the game keeps free for its sound effects' samples. The song must fit beside it.">
+          <NumberInput value={hw.effectsReserve} min={0} max={32768} step={256} onChange={(v) => set({ effectsReserve: v }, 'sfxram')} width={80} />
           <span className="dim">bytes</span>
         </Row>
         <Section title="Echo (one global unit)">

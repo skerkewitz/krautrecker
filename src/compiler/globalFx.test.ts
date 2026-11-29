@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Cell, EffectType, Project } from '../model/types';
+import { driverSong } from '../driver/ops';
+import { encodeSong, SONG_ADDRESS } from '../driver/songData';
 import { compileSong } from './compile';
 import { addScene, addTrack, device, fixture } from './fixtures';
 import type { GlobalEvent, IR } from './ir';
@@ -177,12 +179,15 @@ describe('global effects', () => {
     expect(ev[0].auto).toBeUndefined();
   });
 
-  it('counts a slide as one song event in the ARAM estimate, not one per tick', () => {
-    const base = compileSong(song([{ lines: 4, cells: [] }]));
-    const slid = compileSong(song([{ lines: 4, cells: [[1, fx('mainVolSlide', 0x01)]] }]));
-    const set = compileSong(song([{ lines: 4, cells: [[1, fx('mainVolume', 0x10)], [2, fx('tempo', 0x90)]] }]));
-    expect(slid.aram.song - base.aram.song).toBe(3);
-    expect(set.aram.song - base.aram.song).toBe(6);
+  it('counts the song data the driver will play in ARAM, up to the directory page', () => {
+    // A slide streams one main volume write per tick, so it takes more song data than one set.
+    const set = compileSong(song([{ lines: 64, cells: [[1, fx('mainVolume', 0x10)]] }]));
+    const slid = compileSong(song(Array.from({ length: 8 }, () => ({ lines: 64, cells: Array.from({ length: 64 }, (_, l): [number, Cell] => [l, fx('mainVolSlide', 0x01)]) }))));
+    for (const ir of [set, slid]) {
+      const bytes = encodeSong(driverSong(ir)).bytes.length;
+      expect(ir.aram.song).toBe(Math.ceil((SONG_ADDRESS + bytes) / 256) * 256 - SONG_ADDRESS);
+    }
+    expect(slid.aram.song).toBeGreaterThan(set.aram.song);
   });
 
   it('is deterministic', () => {

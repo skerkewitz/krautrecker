@@ -39,6 +39,7 @@ file from a newer version is refused with a message instead of being read wrongl
 | 5 → 6 | Tracks get mute and solo, both switched off. |
 | 6 → 7 | Devices may play PWM on two voices, and synth waveforms may be PWM saws. Old devices get PWM switched off; the step exists so that an older build refuses a file whose PWM leads it would play as plain saws. |
 | 7 → 8 | The arp's `random` direction is removed; a device that used it plays `up`, the default. This is the one step that changes how an old file sounds. |
+| 8 → 9 | `hardware.driverReserve`, which stood in for the driver's size, is removed; `hardware.effectsReserve`, the ARAM a game keeps for its sound effects, starts at 0. |
 
 New fields with a neutral value, such as a device's surround or tremolo, need no step of their own:
 `normalize` adds them with values that leave the sound unchanged.

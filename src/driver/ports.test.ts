@@ -46,7 +46,7 @@ function tinySong() {
     lines: [line(0, 0), line(1, 8)],
     voiceUsage: [],
     diagnostics: [],
-    aram: { driver: 0, directory: 0, samples: [], samplesTotal: 0, echo: 0, song: 0, total: 0, capacity: 0 },
+    aram: { driver: 0, song: 0, directory: 0, samples: [], samplesTotal: 0, effects: 0, echo: 0, total: 0, capacity: 0 },
   };
   const song = driverSong(ir);
   return { song, image: aramImage(song, [{ brr: saw.data, loopBlock: saw.loopBlock }]) };

@@ -106,6 +106,10 @@ main:   CALL serve
 @tick:  CALL nextTick
         BRA main
 
+; Where a .spc snapshot starts (export/spc.ts): PLAY at once, then the main loop.
+autoplay: CALL play
+        JMP !main
+
 nextTick: CALL playTick
         CLRC
         MOV A, periods

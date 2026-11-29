@@ -92,8 +92,18 @@ describe('project file', () => {
 
   it('fills missing optional settings with defaults', () => {
     const raw = JSON.parse(serializeProject(grooveProject()));
-    delete raw.hardware.driverReserve;
-    expect(parseProject(JSON.stringify(raw)).hardware.driverReserve).toBe(8192);
+    delete raw.hardware.effectsReserve;
+    expect(parseProject(JSON.stringify(raw)).hardware.effectsReserve).toBe(0);
+  });
+
+  it('migrates schema 8: the driver reserve goes, the effects reserve starts at 0', () => {
+    const raw = JSON.parse(serializeProject(grooveProject()));
+    raw.schemaVersion = 8;
+    delete raw.hardware.effectsReserve;
+    raw.hardware.driverReserve = 12288;
+    const migrated = parseProject(JSON.stringify(raw));
+    expect(migrated.hardware.effectsReserve).toBe(0);
+    expect('driverReserve' in migrated.hardware).toBe(false);
   });
 
   it('migrates a schema 1 project: effect lists, main volume L/R, neutral new fields, same IR', () => {

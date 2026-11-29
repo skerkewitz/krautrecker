@@ -61,7 +61,7 @@ The S-DSP has no oscillator and no filter; it only plays samples. SNES music get
 same way Krautrecker does: a tiny looped waveform, a few dozen bytes of BRR, pitched by the pitch
 register. A synth device is therefore an ordinary device whose zones play *synth waveforms*: samples
 whose sound is rendered from oscillator settings (`Sample.synth`, rendered by `src/brr/synth.ts`)
-instead of recorded audio. The compiler, live play and the ARAM estimate see an ordinary looped
+instead of recorded audio. The compiler, live play and the ARAM figure see an ordinary looped
 sample, so none of them needed a special case.
 
 The project stores the oscillator settings and the root note, never the rendered audio. The sample
@@ -163,7 +163,7 @@ highest note a PWM device plays without clamping, an octave below a plain synth.
 
 On hardware, the second voice starts through a second sample directory entry with the same loop
 address and a later start address, so the BRR data is shared. The IR's key-on carries that start block,
-and the ARAM estimate counts 4 bytes for each entry the song uses.
+and the export writes one entry for each start block the song uses.
 
 A PWM note costs two of the eight voices. The device list marks PWM devices, the panel states the
 cost, and the voice meter and voice diagnostics count both voices. Max voices counts voices too, so a

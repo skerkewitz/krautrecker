@@ -245,7 +245,7 @@ function syntheticCase(): Case {
     lines: [line(0, 0), line(1, 8), line(2, 24)],
     voiceUsage: [],
     diagnostics: [],
-    aram: { driver: 0, directory: 0, samples: [], samplesTotal: 0, echo: 0, song: 0, total: 0, capacity: 0 },
+    aram: { driver: 0, song: 0, directory: 0, samples: [], samplesTotal: 0, effects: 0, echo: 0, total: 0, capacity: 0 },
   };
   return prepare(ir, [{ brr: saw.data, loopBlock: saw.loopBlock }]);
 }

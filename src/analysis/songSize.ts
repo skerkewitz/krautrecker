@@ -70,8 +70,8 @@ export interface SongSize {
     echo: number;
     /** What is left for song data after driver, directory, samples and echo buffer. */
     free: number;
-    /** The compiler's current song-data estimate (3 bytes per event not marked auto). */
-    estimate: number;
+    /** The song data in the driver's format, as the compiler counts it: up to the directory's page. */
+    songData: number;
   };
 }
 
@@ -307,7 +307,7 @@ export function measureSongSize(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'lo
 
   const { timing, aram } = ir;
   const ticksPerSecond = DSP_RATE / tickTimer(timing.bpm, timing.linesPerBeat, timing.ticksPerLine).samplesPerTick;
-  const used = aram.driver + aram.directory + aram.samplesTotal + aram.echo;
+  const used = aram.driver + aram.directory + aram.samplesTotal + aram.effects + aram.echo;
   return {
     ticks: ir.totalTicks,
     seconds: ir.totalTicks / ticksPerSecond,
@@ -322,7 +322,7 @@ export function measureSongSize(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'lo
       samples: aram.samplesTotal,
       echo: aram.echo,
       free: aram.capacity - used,
-      estimate: aram.song,
+      songData: aram.song,
     },
   };
 }
@@ -348,8 +348,8 @@ export function formatSongSize(title: string, s: SongSize): string {
   lines.push('');
   const a = s.aram;
   lines.push(
-    `ARAM free for song data: ${kb(a.free).trim()} (${a.capacity} - driver ${a.driver} - directory ${a.directory} - samples ${a.samples} - echo ${a.echo})`,
+    `ARAM free for song data: ${kb(a.free).trim()} (${a.capacity} - driver ${a.driver} - directory ${a.directory} - samples ${a.samples} - effects and echo ${a.capacity - a.driver - a.directory - a.samples - a.free})`,
   );
-  lines.push(`Current estimate (3 bytes per event not marked auto): ${kb(a.estimate).trim()}`);
+  lines.push(`Song data in the driver's format: ${kb(a.songData).trim()}`);
   return lines.join('\n') + '\n';
 }
