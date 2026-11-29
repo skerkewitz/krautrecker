@@ -15,6 +15,7 @@ import { addTrack, clipWith, device, fixture, type CellSpec } from './fixtures';
 import { MAX_PITCH } from './instrument';
 import type { IR, KeyOnEvent, VoiceEvent } from './ir';
 import { pwmLoop, pwmOffset, pwmRateAsPlayed } from './pwm';
+import { songTempoMap } from './tempoMap';
 
 const PRESET = SYNTH_PRESETS.find((p) => p.name === 'PWM lead')!;
 const SAMPLE_IDS = SYNTH_ROOTS.map((r) => `smp_pwm_${r}`);
@@ -166,6 +167,28 @@ describe('a PWM note in the compiler', () => {
     // 64 lines at 125 BPM last 7.7 s: at 4 Hz that is about 30 cycles, two turns each.
     const seconds = (ir.totalTicks * TICK) / DSP_RATE;
     expect(turns).toBeGreaterThan(2 * seconds * pwmRateAsPlayed(pwm, loop) - 3);
+  });
+
+  it('keeps a bounded sweep inside its bounds across a tempo change', () => {
+    const lines = 64;
+    const pwm = { mode: 'bounded' as const, start: 50, rate: 4, min: 20, max: 80 };
+    // The tempo halves the tick at line 16 (250 BPM, 320 samples) and slows to 80 BPM at line 40.
+    const cells: CellSpec[] = [[0, 0, { note: 60 }], [16, 0, { fx: [{ type: 'tempo', value: 250 }] }], [40, 0, { fx: [{ type: 'tempo', value: 80 }] }]];
+    const ir = compileSong(pwmSong(cells, pwm, {}, lines));
+    const tempo = songTempoMap(ir.timing.bpm, ir.timing.linesPerBeat, ir.timing.ticksPerLine, ir.global.filter((e) => e.type === 'tempo'), ir.totalTicks);
+    const b0 = keyOns(ir.voices[1])[0];
+    const loop = pwmLoop(compileSampleFor(ir, b0));
+    const a = pitchPerTick(ir, ir.voices[0]);
+    const b = pitchPerTick(ir, ir.voices[1]);
+    const d = pwmOffset(pwm, loop);
+    let offset = b0.startBlock! * 16;
+    for (let t = 0; t < ir.totalTicks; t++) {
+      const spt = tempo.samplesPerTick(t);
+      const step = (d * spt) / 0x1000;
+      offset += ((b[t] - a[t]) * spt) / 0x1000;
+      expect(offset).toBeGreaterThanOrEqual(0.2 * loop - step / 2 - 1e-9);
+      expect(offset).toBeLessThanOrEqual(0.8 * loop + step / 2 + 1e-9);
+    }
   });
 
   it('counts two voices in the voice demand, and one more directory entry in the ARAM estimate', () => {

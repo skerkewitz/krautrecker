@@ -58,7 +58,8 @@ export class VoiceAllocator {
 
   constructor(
     private readonly usable: number[],
-    private readonly releaseTicks: number,
+    /** Ticks a hardware key-off takes to silence a voice, from the tick it starts on. */
+    private readonly releaseTicks: (tick: number) => number,
   ) {}
 
   isFree(v: number, tick: number): boolean {
@@ -112,7 +113,7 @@ export class VoiceAllocator {
       // After a GAIN release the envelope is already at zero, so the voice is free at once.
       const silent = s.keyOffTick < tick;
       s.keyOffTick = Math.min(s.keyOffTick, tick);
-      s.freeAt = Math.min(s.freeAt, silent ? tick : tick + this.releaseTicks);
+      s.freeAt = Math.min(s.freeAt, silent ? tick : tick + this.releaseTicks(tick));
     }
     return v;
   }
@@ -152,7 +153,7 @@ export class VoiceAllocator {
         const s = state[u];
         if (s.note !== old || this.isFree(u, tick)) continue;
         s.keyOffTick = Math.min(s.keyOffTick, tick);
-        s.freeAt = Math.min(s.freeAt, tick + this.releaseTicks);
+        s.freeAt = Math.min(s.freeAt, tick + this.releaseTicks(tick));
         cut.push({ note: old, voice: u });
       }
       this.voicesOf.delete(old.id);
@@ -246,7 +247,7 @@ export interface AllocationResult {
 export function allocateVoices(
   notes: LogicalNote[],
   usable: number[],
-  releaseTicks: number,
+  releaseTicks: (tick: number) => number,
   totalTicks: number,
   diagnostics: Diagnostic[],
   describe: (n: LogicalNote) => string,

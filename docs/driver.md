@@ -147,9 +147,8 @@ each period and plays a tick on each overflow. The average tempo is then exact, 
 length by one period, and the model would have to copy that pattern tick by tick. Whole ticks are
 simpler to model and to test, and an error below 1 % is inaudible in a game.
 
-The tempo map listed in [roadmap.md](roadmap.md) still belongs before the driver. Once the driver
-plays tempo changes correctly, the preview's note lengths, which the compiler converts at the base
-tempo, would sound different from the game.
+The compiler converts lengths in samples to ticks with a tempo map (see [compiler.md](compiler.md)),
+so a one-shot's end, a release's key-off and a PWM sweep follow tempo changes as the driver will.
 
 ## The release fixes the ARAM layout; the manifest states the song's share
 

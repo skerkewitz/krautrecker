@@ -33,7 +33,7 @@ export interface PwmPair {
   /** Bounded mode: the turning points, in samples of the loop. */
   min: number;
   max: number;
-  /** How far the offset moves in one tick, in samples of the loop. */
+  /** How far the offset moves in the current tick, in samples of the loop. */
   step: number;
   /** The block the second voice is keyed on at. */
   startBlock: number;
@@ -70,7 +70,7 @@ export function pwmLoop(built: BuiltSample): number {
   return blocks >= 2 ? blocks * 16 : 0;
 }
 
-/** The phase state of a new note's pair, or null when the sample cannot carry one. */
+/** The phase state of a new note's pair, or null when the sample cannot carry one. `samplesPerTick` is the key-on tick's. */
 export function newPwmPair(pwm: Pwm, built: BuiltSample, samplesPerTick: number): PwmPair | null {
   const loop = pwmLoop(built);
   if (loop === 0) return null;
@@ -92,9 +92,13 @@ export function newPwmPair(pwm: Pwm, built: BuiltSample, samplesPerTick: number)
   return pair;
 }
 
-/** Moves the phase on by one tick, and turns the sweep at the bounds. */
-export function advancePwm(p: PwmPair): void {
+/**
+ * Moves the phase on by the tick that just ended, at that tick's length, then takes the length of
+ * the tick now starting (`samplesPerTick`) for its travel, and turns the sweep at the bounds.
+ */
+export function advancePwm(p: PwmPair, samplesPerTick: number): void {
   p.offset += p.sign * p.step;
+  p.step = (p.d * samplesPerTick) / 0x1000;
   if (p.bounded) turn(p);
   else p.offset = ((p.offset % p.loop) + p.loop) % p.loop;
 }

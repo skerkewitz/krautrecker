@@ -10,6 +10,7 @@ import { FxMemory } from './fxMemory';
 import { advancePwm, invert, mirrorEvent, newPwmPair, pairPitch, type PwmPair } from './pwm';
 import { collectGlobalFx, type GlobalFxCommand } from './globalFx';
 import type { Diagnostic, GlobalEvent, KeyOnEvent, SourceRef, VoiceEvent } from './ir';
+import type { TempoMap } from './tempoMap';
 import { TrackMix } from './trackFx';
 
 /**
@@ -127,7 +128,8 @@ export interface PairVoice {
 
 export interface ExpandContext {
   tpl: number;
-  samplesPerTick: number;
+  /** Tick lengths, to turn lengths in samples into ticks (see tempoMap.ts). */
+  tempo: TempoMap;
   devices: Map<string, Device>;
   samples: Map<string, Sample>;
   built: Map<string, BuiltSample>;
@@ -243,6 +245,25 @@ export function songScenes(project: Project, tpl: number, order: readonly string
 export function sourceRef(ss: SongScene, track: number, line: number, column: number): SourceRef {
   const clip = ss.tracks[track]?.clip ?? null;
   return { orderIndex: ss.orderIndex, sceneId: ss.scene.id, track, line, column, clipId: clip?.id ?? null, clipLine: clip ? clipLine(clip, line) : line };
+}
+
+/**
+ * The song's tempo effects, in the order stage 2 collects them (track by track, each in tick and
+ * column order), so `resolveGlobalFx` gives the same tempo events from them. Stage 2 needs the
+ * tempo map before it runs, and tempo depends on nothing but the cells: `F` has no effect memory
+ * and acts whether or not a note sounds.
+ */
+export function tempoCommands(song: SongScene[], trackCount: number, tpl: number): GlobalFxCommand[] {
+  const out: GlobalFxCommand[] = [];
+  for (let t = 0; t < trackCount; t++) {
+    for (const ss of song) {
+      for (const en of sceneEntries(ss.tracks[t]?.clip ?? null, ss.scene.lines, tpl)) {
+        if (en.kind !== 'fx') continue;
+        for (const effect of en.cell.fx ?? []) if (effect?.type === 'tempo') out.push({ tick: ss.startTick + en.offset, effect });
+      }
+    }
+  }
+  return out;
 }
 
 /** Runs stage 2 for one track index over the whole song. */
@@ -649,7 +670,7 @@ export class TrackProcessor {
       return null;
     }
     const playNote = device.mode === 'drum' && zone.fixedPitch !== undefined ? zone.fixedPitch : note;
-    const pwm = device.pwm ? newPwmPair(device.pwm, built, ctx.samplesPerTick) : null;
+    const pwm = device.pwm ? newPwmPair(device.pwm, built, ctx.tempo.samplesPerTick(tick)) : null;
     if (device.pwm && (!pwm || !sample.synth?.pwm)) {
       diagnoseOnce(ctx, `pwmwave:${device.id}:${sample.id}`, {
         kind: 'pwmWaveform',
@@ -702,7 +723,7 @@ export class TrackProcessor {
     a.age++;
     const { pitch, clamped } = pitchFor(a.pitch + a.vibFx + vib, a.root, a.sample.fineTune + dev.fineTune, a.built);
     // The second voice of a PWM pair follows the first at a fixed offset; its phase moves per tick.
-    if (a.pwm && a.ln) advancePwm(a.pwm);
+    if (a.pwm && a.ln) advancePwm(a.pwm, ctx.tempo.samplesPerTick(tick));
     const pair = a.pwm ? pairPitch(a.pwm, pitch) : null;
     // Device, zone, note and track volume multiply; tremolo then dips the result; surround
     // inverts the right side last, so every volume write carries it.
@@ -734,7 +755,7 @@ export class TrackProcessor {
         deviceId: dev.id,
       };
       if (clamped) keyOn.clamped = true;
-      const playTicks = Math.ceil(playLengthSamples(a.built, pitch) / ctx.samplesPerTick);
+      const playTicks = ctx.tempo.ticksSpanning(tick, playLengthSamples(a.built, pitch));
       const poly = dev.mode === 'poly' || dev.mode === 'drum';
       a.ln = {
         id: ctx.nextId++,
@@ -807,7 +828,7 @@ export class TrackProcessor {
     if (cut) {
       this.send(a, { tick, type: 'setVolume', volL: 0, volR: 0, source });
       this.send(a, { tick, type: 'keyOff', source });
-    } else for (const ev of envelope.releaseEvents(a.device.release, tick, source, this.ctx.samplesPerTick)) this.send(a, ev);
+    } else for (const ev of envelope.releaseEvents(a.device.release, tick, source, this.ctx.tempo)) this.send(a, ev);
     a.ln.heldEnd = Math.min(a.ln.heldEnd, tick);
   }
 

@@ -15,10 +15,6 @@ These are open on purpose, so that the prototype stays small:
 - Autosave to IndexedDB has no automated test, because Node has no IndexedDB. The file round trip that
   autosave uses is tested.
 - The BRR encoder runs on the main thread too. A 10-second sample takes a noticeable moment to import.
-- Note lengths are converted to ticks at the base tempo. After a tempo increase the allocator can free a
-  one-shot voice before its sample has finished, and after a decrease it holds voices too long. A
-  bounded PWM sweep tracks its phase at the base tempo as well, so after a tempo change it turns too
-  early or too late and can run past its bounds. The fix is a tempo map in the compiler.
 - PWM is checked against the S-DSP model only. Two hardware questions stay open until Milestone 2 has a
   driver and a test SPC can run on a real SNES: whether one KON write starts both voices' envelopes on
   the same sample, and whether the DC offset that moves with the width stays inaudible behind the

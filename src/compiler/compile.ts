@@ -3,8 +3,9 @@ import { tickTimer } from '../dsp/timer';
 import type { Project, SceneId } from '../model/types';
 import { allocateVoices, describeNote } from './allocate';
 import { runChecks } from './checks';
-import { expandTrack, songScenes, type ExpandContext, type SongScene } from './expand';
+import { expandTrack, songScenes, tempoCommands, type ExpandContext, type SongScene } from './expand';
 import { isAutoGlobal, resolveGlobalFx, type GlobalFxCommand } from './globalFx';
+import { songTempoMap } from './tempoMap';
 import { ARAM_CAPACITY, VOICE_COUNT, type AramEstimate, type Diagnostic, type IR, type LineInfo } from './ir';
 
 export interface CompileOptions {
@@ -26,8 +27,6 @@ const DIRECTORY_ENTRY_BYTES = 4;
 export function compileSong(project: Project, options: CompileOptions = {}): IR {
   const { timing, hardware } = project;
   const tpl = Math.max(1, Math.round(timing.ticksPerLine));
-  // The tick as the driver's timer counts it, so the model plays at the SNES's speed.
-  const samplesPerTick = tickTimer(timing.bpm, timing.linesPerBeat, tpl).samplesPerTick;
   const diagnostics: Diagnostic[] = [];
 
   // Samples: build BRR (cached per sample) and assign directory slots in project order.
@@ -53,11 +52,16 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   const totalTicks = last ? last.startTick + last.scene.lines * tpl : 0;
   const loopTick = options.order ? 0 : loopTickFor(project, song);
 
+  // The tempo map comes first, from the tempo effects alone, because stage 2 turns sample lengths
+  // into ticks at the tempo where each note plays. Tick lengths are the driver's rounded ones.
+  const tempoEvents = resolveGlobalFx(tempoCommands(song, project.tracks.length, tpl), tpl, timing, hardware).filter((e) => e.type === 'tempo');
+  const tempo = songTempoMap(timing.bpm, timing.linesPerBeat, tpl, tempoEvents, totalTicks);
+
   // Stage 1 + 2: device logic per track.
   const globalFx: GlobalFxCommand[] = [];
   const ctx: ExpandContext = {
     tpl,
-    samplesPerTick,
+    tempo,
     devices: new Map(project.devices.map((d) => [d.id, d])),
     samples,
     built,
@@ -77,7 +81,7 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   const usable = Array.from({ length: VOICE_COUNT - reserved }, (_, i) => i);
   const reservedVoices = Array.from({ length: reserved }, (_, i) => VOICE_COUNT - reserved + i);
   // Hardware release drops the envelope by 8 per sample from at most 0x7FF: 256 samples.
-  const releaseTicks = Math.max(1, Math.ceil(256 / samplesPerTick));
+  const releaseTicks = (tick: number) => Math.max(1, tempo.ticksSpanning(tick, 256));
   const deviceName = (id: string) => ctx.devices.get(id)?.name ?? '?';
   const alloc = allocateVoices(ctx.notes, usable, releaseTicks, totalTicks, diagnostics, (n) => describeNote(n, deviceName(n.deviceId)));
   ctx.globalEvents.push(...alloc.global);
@@ -144,7 +148,7 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   }
 
   // Aliasing and the musical hints read the finished notes and the written score.
-  runChecks({ project, song, devices: ctx.devices, samples, built, notes: ctx.notes, tpl, samplesPerTick }, diagnostics);
+  runChecks({ project, song, devices: ctx.devices, samples, built, notes: ctx.notes, tpl, tempo }, diagnostics);
 
   // Stable order for display: by tick (diagnostics without a tick first).
   const ordered = diagnostics.map((d, i) => ({ d, i })).sort((a, b) => (a.d.tick ?? -1) - (b.d.tick ?? -1) || a.i - b.i);
