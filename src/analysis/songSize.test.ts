@@ -32,7 +32,7 @@ function ir(lanes: VoiceEvent[][], starts: number[] = [0]): Parameters<typeof me
     loopTick: 0,
     totalTicks: 16,
     timing: { bpm: 125, linesPerBeat: 4, ticksPerLine: 6 },
-    aram: { driver: 8192, directory: 4, samples: [], samplesTotal: 1000, echo: 4, song: 0, total: 0, capacity: 65536 } satisfies IR['aram'],
+    aram: { driver: 8192, song: 0, directory: 4, samples: [], samplesTotal: 1000, effects: 0, echo: 4, total: 0, capacity: 65536 } satisfies IR['aram'],
   };
 }
 

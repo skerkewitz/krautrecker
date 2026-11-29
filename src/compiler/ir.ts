@@ -111,7 +111,9 @@ export type DiagnosticKind =
   | 'chordClash'
   | 'outsideKey'
   | 'registerCrowding'
-  | 'tempoRounded';
+  | 'tempoRounded'
+  /** Something in the song the sound driver cannot play; the export leaves the song out. */
+  | 'driverLimit';
 
 interface DiagnosticBase {
   kind: DiagnosticKind;
@@ -139,13 +141,21 @@ export interface LineInfo {
   tick: number;
 }
 
+/**
+ * ARAM use in driver release 1's layout (docs/driver.md), from the song data the driver will
+ * play: the driver with its variables and stack, the song data, the sample directory page, the
+ * samples, the ARAM the game keeps for its sound effects, and the echo buffer.
+ */
 export interface AramEstimate {
   driver: number;
+  /** The song data, up to the directory's page. */
+  song: number;
   directory: number;
   samples: { sampleId: SampleId; bytes: number }[];
   samplesTotal: number;
+  /** `hardware.effectsReserve`: kept free for the game's effect samples. */
+  effects: number;
   echo: number;
-  song: number;
   total: number;
   capacity: number;
 }

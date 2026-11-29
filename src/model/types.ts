@@ -86,8 +86,11 @@ export interface HardwareSettings {
   /** Main volume left/right, signed 8-bit registers (-128..127). */
   mainVolumeL: number;
   mainVolumeR: number;
-  /** ARAM reserved for the sound driver code in the estimate, in bytes. */
-  driverReserve: number;
+  /**
+   * ARAM the game keeps free for its sound effects' samples, in bytes. The song must fit beside
+   * it; the driver itself has a fixed place in the layout (docs/driver.md).
+   */
+  effectsReserve: number;
 }
 
 /**

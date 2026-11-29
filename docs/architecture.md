@@ -9,7 +9,7 @@ document fills in.
 Everything starts from the `Project` in `src/model/types.ts`, the only thing that is ever saved. Two
 pure functions derive what the hardware needs from it. `buildSample` turns each sample into BRR data,
 and `compileSong` turns the whole song into the IR: eight voice lanes of tick-stamped events plus a
-global lane, with diagnostics and an ARAM estimate. The UI sends the BRR bank and the IR to an
+global lane, with diagnostics and the song's ARAM use. The UI sends the BRR bank and the IR to an
 AudioWorklet, where `Sequencer` fires each tick's events into `SDsp`, the S-DSP model.
 
 Because nothing flows back, the editor can recompile on every keystroke and the player never needs to
@@ -29,4 +29,5 @@ also all a real sound driver will receive in Milestone 2.
 | The editor | `src/ui/` | [views.md](views.md), [piano-roll.md](piano-roll.md) |
 | Checks and measurements | `src/compiler/checks.ts`, `src/analysis/` | [checks-and-analysis.md](checks-and-analysis.md) |
 | IR to the SNES sound driver | `src/driver/` | [driver.md](driver.md) |
+| The export for a game | `src/export/` | [driver.md](driver.md) |
 | The SPC700 toolchain and emulator | `src/spc700/` | [spc700-assembler.md](spc700-assembler.md), [spc700-emulator.md](spc700-emulator.md) |

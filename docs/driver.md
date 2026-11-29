@@ -108,7 +108,7 @@ The commands:
 The driver starts idle. It sets the DSP to the model's starting state, then answers $5D on port 1,
 the value superdevkit already waits for, the port interface version on port 2 and the song format
 version on port 3, so a game can refuse a driver it does not know. A game uploads only the driver
-(1246 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
+(1252 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
 loader moves three bytes per exchange where the boot ROM moves one, so loading is about three times
 as fast; the test loads a song that way and checks that it then plays as the reference says.
 
@@ -167,11 +167,9 @@ Four things follow from the numbers:
 With arps in the driver and calls, the demos take 7.3 to 12.2 KB, 23 to 38 percent of the free
 ARAM, while the driver stays a stream player in everything else.
 
-Two caveats belong with the table. The 8 KB driver reserve is the ARAM estimate's assumption, and a
-stream player may need only 1 to 2 KB, which would leave about 6 KB more. And the compiler's current
-song-data estimate (3 bytes per event not marked `auto`, see [compiler.md](compiler.md)) counts arp
-steps as composer data at 3 bytes each, so it is too low for arp-heavy songs; it should use the real
-song format once there is one.
+The table is the record of that decision, measured with the assumptions of the time: an 8 KB
+driver reserve, and the compiler's old estimate of 3 bytes per event. The driver now takes 2 KB with
+its variables, and the compiler counts the real song data ([compiler.md](compiler.md)).
 
 ## Every tempo is rounded to the driver's timer
 
@@ -274,10 +272,11 @@ it ends:
 | --- | --- |
 | $0000-$00BF | the driver's variables: the song's, including each voice's arp, then the port interface's |
 | $0100-$01FF | the stack |
-| $0200 | the driver, 1246 bytes, which must end before $0800 |
+| $0200 | the driver, 1252 bytes, which must end before $0800 |
 | $0800 | the song header and the song data |
-| next page | the sample directory, one entry per sample and per later start block of a PWM pair |
-| after it | the samples |
+| next page | the sample directory: 64 entries, the song's first (one per sample and per later start block of a PWM pair), then the effects' |
+| after it | the song's samples |
+| after them | free for the game's effect samples |
 | top of ARAM | the echo buffer, sized for the longest delay the song uses |
 
 The driver switches the boot ROM off when it starts, so the echo buffer can take the top page. The
@@ -285,29 +284,61 @@ header gives the directory page, the echo buffer page, the base tempo as a timer
 per tick, the effect voices, and the start of each stream. With this layout the demos leave 26.9 to 32.5 KB of
 ARAM free. The reserve for sound effects is still open, as the next section says.
 
-## The release fixes the ARAM layout; the manifest states the song's share
+## Effects go after the song, and the manifest says where
 
-Sound effects and the song share one sample directory (DIR is a single register) and one 64 KB of ARAM.
-A driver release therefore fixes where the driver, its variables, the song data and the directory sit,
-and which directory entries and ARAM are left for effects. The song's manifest states what the song
-takes itself: its samples, its directory entries (one per sample, plus one per later start block of a
-PWM pair), its song data and its echo buffer. The game's build adds its effects and stops when the total
-does not fit. Whether effects get a fixed range or are placed after the song's data is open.
+Sound effects and the song share one sample directory (DIR is a single register) and one 64 KB of
+ARAM, so someone has to decide where the game's effect samples go. The user decided on 2026-11-30
+that they go after the song: the directory page holds 64 entries, the song's come first, and the
+effects take the entries after them, in the ARAM between the song's samples and its echo buffer. The
+song data then never moves, so it needs no relocation, and a game with several songs places its
+effects in the range that is free in all of them. A fixed effect region was the other choice. It
+would keep effects loaded across songs, but its size would waste ARAM in a game with few effects and
+limit one with many.
 
-## The export is a deterministic zip
+The project's `effectsReserve` (the "SFX reserve" in the Hardware view) is the ARAM a game wants
+kept free for its effects. The compiler counts it, so a song that leaves too little gets an
+`aramOverBudget` error while it is written, not when the game is built.
 
-The zip holds a `manifest.json`, the BRR samples and directory entries from Krautrecker's encoder (so
-the game plays what the composer heard), the song data, a rendered preview for builds that cannot run
-the driver yet, and optionally the song's `.spc`. The manifest names the song format version, the port
-interface version it needs, the Krautrecker version and title, the timer value per tick or a tempo map,
-the loop point, the voices the song uses and `reservedSfxVoices`, the echo settings and the ARAM use.
+## The export is a deterministic zip for a game's build
 
-The same project must give the same zip byte for byte: games keep the zip in git and hash what they
-upload. So entries come in a fixed order with fixed timestamps and a fixed compression, which extends
-rule 2 in [CLAUDE.md](../CLAUDE.md) from the compiler to the export. `npm run export -- song.json
-out.zip` will sit beside `analyze`, so an agent can export without the browser. A feature the driver
-cannot play yet produces a `Diagnostic` in the app and the command line, in line with rule 5; it is
-never dropped silently.
+`npm run export -- song.json out.zip`, and **Export for SNES** in the app's menu, write
+[src/export/exportSong.ts](../src/export/exportSong.ts)'s zip:
+
+| File | What |
+| --- | --- |
+| `manifest.json` | versions, ARAM layout, samples, directory, voices, timing, loop, echo, preview, diagnostics |
+| `driver.bin` | the driver, loaded at $0200 through the boot ROM |
+| `song.bin` | the song header and data, at $0800 |
+| `directory.bin` | the song's directory entries, at the start of the directory page |
+| `samples.bin` | the song's BRR samples, right after the directory page |
+| `intro.wav`, `loop.wav` | the preview at 32 kHz: the intro once, and the loop as it plays the second time |
+| `song.spc` | a snapshot that SPC players and emulators play |
+
+The manifest gives each part's address and size, the free range and the first free directory entry
+for the effects, the song's voices and the effect voices, the timer divisor and periods per tick at
+the base tempo and at each tempo change, the loop tick and the length of intro and loop, the echo
+delay, buffer and starting settings, and the hardware warnings and errors. A game uploads
+`driver.bin` through the boot ROM, the rest with the driver's loader, and sends PLAY.
+
+The preview's loop is the loop's second pass, so the tails of the song's end lead into its start and
+the WAV repeats without a seam; a game plays the intro once and then the loop. Both WAVs together
+take about 7.7 MB per minute, which a game keeps in git.
+
+The `.spc` is the driver started on the emulated APU until it is ready, saved with the CPU at the
+driver's `autoplay` entry, so a player starts the song without a command from a game. Mesen plays it:
+after 300 frames (5 s) its emulator had played 279 of the driver's ticks, and Krautrecker's own 280,
+with the song playing in both. That is the first check of the driver by an emulator that is not
+Krautrecker's own.
+
+The same project gives the same zip byte for byte, because games keep it in git and hash what they
+upload. The zip stores its files without compression, in a fixed order, with every timestamp at
+1980-01-01 and no field that depends on the machine; the `.spc` leaves its dump date empty. Rule 2 in
+[CLAUDE.md](../CLAUDE.md) covers `src/export/` for that reason, and a test exports a demo twice and
+compares the bytes.
+
+A song the driver cannot play is still exported, without its driver files, and the manifest and the
+command line say why; the command then exits with 1. A song that fits but leaves less than the
+effects reserve is exported whole, with the error in its manifest. Nothing is dropped silently.
 
 ## The driver is tested against the IR in two halves
 

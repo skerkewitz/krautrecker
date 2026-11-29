@@ -200,11 +200,12 @@ export function VoiceMeter() {
 // ------------------------------------------------------------------ ARAM meter
 
 const ARAM_PARTS = [
-  { key: 'driver', label: 'Driver (assumed)', color: theme.aramDriver },
+  { key: 'driver', label: 'Driver', color: theme.aramDriver },
+  { key: 'song', label: 'Song data', color: palette.warning },
   { key: 'directory', label: 'Sample directory', color: theme.aramDirectory },
   { key: 'samplesTotal', label: 'BRR samples', color: palette.success },
+  { key: 'effects', label: 'SFX reserve', color: theme.aramEffects },
   { key: 'echo', label: 'Echo buffer', color: theme.pan },
-  { key: 'song', label: 'Song data (estimate)', color: palette.warning },
 ] as const;
 
 function kb(bytes: number): string {
@@ -219,7 +220,7 @@ export function AramMeter() {
   return (
     <div className="pane aram">
       <div className="pane-summary">
-        <span className={over ? 'bad' : 'dim'}>{kb(aram.total)} of 64 KB used (estimate)</span>
+        <span className={over ? 'bad' : 'dim'}>{kb(aram.total)} of 64 KB used</span>
       </div>
       <div className="aram-bar">
         {ARAM_PARTS.map((p) => (

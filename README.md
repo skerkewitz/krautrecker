@@ -63,7 +63,7 @@ The window is laid out like VS Code, with every area in its own island. The edit
 middle. The activity bar on the far left opens the Devices, Samples, Song (order list) and Hardware
 views in the left sidebar, and its ☰ menu holds the file commands, the keyboard shortcuts and the
 style guide. The bottom panel holds the piano roll, voice
-usage, the ARAM estimate, diagnostics and comments, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
+usage, ARAM use, diagnostics and comments, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
 show or hide the left sidebar, the panel and the IR view, and the gap between two islands can be dragged to resize them.
 
 A song has tracks, clips and scenes. A track plays one device for the whole song. A clip holds one
@@ -165,6 +165,10 @@ plays, with every clip looped to the scene length. Import replaces the scene's c
 cells changed gets a new clip of its own, so other scenes that shared its clip stay as they were. The
 tracker uses the same text for the system
 clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ctrl+V accepts it back.
+
+`npm run export -- <project.json | demo:id> out.zip` writes what a game's build needs: the sound
+driver, the song in its format, the samples, a manifest, a WAV preview and a `.spc`. **Export for
+SNES** in the menu downloads the same zip. [docs/driver.md](docs/driver.md) describes its contents.
 
 For work on the SPC700 core, `npm run spc700-tests -- <dir> --download` fetches the SingleStepTests
 suite into a directory and runs all 256,000 cases ([docs/spc700-emulator.md](docs/spc700-emulator.md)).

@@ -1,10 +1,13 @@
 import { buildSample, type BuiltSample } from '../brr/sampleBuild';
+import { DIRECTORY_ENTRIES, layoutAram, sampleBytes } from '../driver/image';
+import { driverSong } from '../driver/ops';
+import { encodeSong, SONG_ADDRESS } from '../driver/songData';
 import { tickTimer } from '../dsp/timer';
 import type { Project, SceneId } from '../model/types';
 import { allocateVoices, describeNote } from './allocate';
 import { runChecks } from './checks';
 import { expandTrack, songScenes, tempoCommands, type ExpandContext, type SongScene } from './expand';
-import { isAutoGlobal, resolveGlobalFx, type GlobalFxCommand } from './globalFx';
+import { resolveGlobalFx, type GlobalFxCommand } from './globalFx';
 import { songTempoMap } from './tempoMap';
 import { ARAM_CAPACITY, VOICE_COUNT, type AramEstimate, type Diagnostic, type IR, type LineInfo } from './ir';
 
@@ -13,12 +16,8 @@ export interface CompileOptions {
   order?: SceneId[];
 }
 
-/** Bytes per song event in the song-data estimate (command byte + ~2 argument bytes). */
-const BYTES_PER_EVENT = 3;
 /** A tempo the timer plays this far off (as a fraction) gets an info diagnostic. */
 const TEMPO_ROUNDING_SHOWN = 0.01;
-/** Each sample directory entry holds a start and a loop address: 2 x 16 bits. */
-const DIRECTORY_ENTRY_BYTES = 4;
 
 /**
  * Compiles the high-level project to the IR. Pure and deterministic: the same project always
@@ -137,15 +136,7 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
     });
   }
 
-  const aram = estimateAram(project, built, alloc.lanes, global.filter((e) => !isAutoGlobal(e)).length);
-  if (aram.total > aram.capacity) {
-    diagnostics.push({
-      kind: 'aramOverBudget',
-      severity: 'error',
-      category: 'hardware',
-      message: `ARAM estimate is ${aram.total} bytes, over the 64 KB budget by ${aram.total - aram.capacity} bytes. Lower sample rates, shorten samples or reduce the echo delay.`,
-    });
-  }
+  const aram = measureAram(project, built, { voices: alloc.lanes, global, lines, loopTick, totalTicks, timing: { ...timing, ticksPerLine: tpl }, sampleSlots: project.samples.map((s) => s.id), reservedVoices }, diagnostics);
 
   // Aliasing and the musical hints read the finished notes and the written score.
   runChecks({ project, song, devices: ctx.devices, samples, built, notes: ctx.notes, tpl, tempo }, diagnostics);
@@ -180,31 +171,50 @@ function loopTickFor(project: Project, song: SongScene[]): number {
 }
 
 /**
- * Estimates ARAM use. Driver size is an assumption until Milestone 2 picks a driver; song data
- * is estimated from the composer-written IR events (per-tick modulation is driver work).
+ * ARAM use, from the song data the driver will play and the layout of its release
+ * (docs/driver.md). A song the driver cannot encode gets an error, and counts no song data.
  */
-export function estimateAram(project: Project, built: Map<string, BuiltSample>, lanes: IR['voices'], globalEvents: number): AramEstimate {
-  const samples = project.samples.map((s) => ({ sampleId: s.id, bytes: built.get(s.id)?.brr.length ?? 0 }));
+function measureAram(project: Project, built: Map<string, BuiltSample>, ir: Parameters<typeof driverSong>[0], diagnostics: Diagnostic[]): AramEstimate {
+  const samples = project.samples.map((s) => ({ sampleId: s.id, bytes: sampleBytes(built.get(s.id) ?? { brr: new Uint8Array(0) }) }));
   const samplesTotal = samples.reduce((a, s) => a + s.bytes, 0);
-  const delay = Math.max(0, Math.min(15, project.hardware.echo.delay));
-  // Each 16 ms of delay is 512 stereo frames of 4 bytes. Even delay 0 uses 4 bytes.
-  const echo = delay === 0 ? 4 : delay * 2048;
-  let events = globalEvents;
-  for (const lane of lanes) for (const e of lane) if (!e.auto) events++;
-  const song = events * BYTES_PER_EVENT;
-  // A voice keyed on later in a sample (a PWM pair's second voice) needs a directory entry of its own.
-  const starts = new Set<string>();
-  for (const lane of lanes) for (const e of lane) if (e.type === 'keyOn' && e.startBlock) starts.add(`${e.sampleSlot}:${e.startBlock}`);
-  const directory = (project.samples.length + starts.size) * DIRECTORY_ENTRY_BYTES;
-  const driver = project.hardware.driverReserve;
-  return {
-    driver,
-    directory,
+  const effects = Math.max(0, Math.round(project.hardware.effectsReserve));
+  let song: Pick<ReturnType<typeof driverSong>, 'directory' | 'maxEchoDelay'> = { directory: ir.sampleSlots.map((_, slot) => ({ slot, startBlock: 0 })), maxEchoDelay: 0 };
+  let songBytes = 0;
+  try {
+    const full = driverSong(ir);
+    songBytes = encodeSong(full).bytes.length;
+    song = full;
+  } catch (e) {
+    diagnostics.push({ kind: 'driverLimit', severity: 'error', category: 'hardware', message: `The sound driver cannot play this song: ${(e as Error).message}.` });
+  }
+  const layout = layoutAram(song, songBytes, samples.map((s) => s.bytes), effects);
+  if (layout.directoryFull) {
+    diagnostics.push({
+      kind: 'driverLimit',
+      severity: 'error',
+      category: 'hardware',
+      message: `The song needs ${song.directory.length} sample directory entries, but the directory holds ${DIRECTORY_ENTRIES}: one per sample, and one per later start of a PWM pair.`,
+    });
+  }
+  const aram: AramEstimate = {
+    driver: SONG_ADDRESS,
+    song: layout.directory[0] - SONG_ADDRESS,
+    directory: layout.directory[1] - layout.directory[0],
     samples,
     samplesTotal,
-    echo,
-    song,
-    total: driver + directory + samplesTotal + echo + song,
+    effects,
+    echo: layout.echo[1] - layout.echo[0],
+    total: 0,
     capacity: ARAM_CAPACITY,
   };
+  aram.total = aram.driver + aram.song + aram.directory + aram.samplesTotal + aram.effects + aram.echo;
+  if (aram.total > aram.capacity) {
+    diagnostics.push({
+      kind: 'aramOverBudget',
+      severity: 'error',
+      category: 'hardware',
+      message: `The song needs ${aram.total} bytes of ARAM, ${aram.total - aram.capacity} more than the 64 KB. Lower sample rates, shorten samples, reduce the echo delay or the reserve for sound effects.`,
+    });
+  }
+  return aram;
 }
