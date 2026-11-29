@@ -145,6 +145,8 @@ export class SDsp {
   private echoPos = 0;
   /** FLG bit 5 clear. When false the buffer is not written, so it keeps repeating its content. */
   echoWrite = true;
+  /** FLG bit 6: the output is silent while the chip runs on. Set at hardware reset. */
+  mute = false;
   private histL = new Int32Array(8);
   private histR = new Int32Array(8);
   /**
@@ -205,6 +207,11 @@ export class SDsp {
 
   setNoise(voice: number, enabled: boolean): void {
     this.voices[voice].noise = enabled;
+  }
+
+  /** EON for one voice: whether it feeds the echo buffer. A key-on sets it too. */
+  setVoiceEcho(voice: number, enabled: boolean): void {
+    this.voices[voice].echo = enabled;
   }
 
   setPitchMod(voice: number, enabled: boolean): void {
@@ -390,10 +397,10 @@ export class SDsp {
 
       const rawOutL = ((mainL * this.mainVolL) >> 7) + ((firL * ep.volumeL) >> 7);
       const rawOutR = ((mainR * this.mainVolR) >> 7) + ((firR * ep.volumeR) >> 7);
-      const outLeft = clamp16(rawOutL);
-      const outRight = clamp16(rawOutR);
+      const outLeft = this.mute ? 0 : clamp16(rawOutL);
+      const outRight = this.mute ? 0 : clamp16(rawOutR);
       if (rawL !== mainL || rawR !== mainR) this.clips.voice++;
-      if (rawOutL !== outLeft || rawOutR !== outRight) this.clips.output++;
+      if (!this.mute && (rawOutL !== outLeft || rawOutR !== outRight)) this.clips.output++;
 
       if (this.echoWrite) {
         const inL = echoL + ((firL * ep.feedback) >> 7);
