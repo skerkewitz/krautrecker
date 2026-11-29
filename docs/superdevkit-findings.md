@@ -109,9 +109,10 @@ What follows for your driver:
    sets every voice to GAIN direct at full. With your driver, the song owns all of that.
 3. **Which voices.** Your `reservedSfxVoices` takes voices from the top (7, 6, ...). superdevkit's
    effects took voices 0 to n-1, and on 2026-11-29 the user decided that superdevkit moves them
-   to the top to match. That change is under way in superdevkit (branch `sfx-top-voices`). So
-   keep "from the top" and write it into the interface. Also say what a song expects of a
-   reserved voice when the effect has ended (left silent, envelope as the effect left it).
+   to the top to match. That change is in superdevkit's `develop` since 2026-11-29 (pull request
+   #93): with `"voices": n` the effects take voices 8 - n to 7. So keep "from the top" and write
+   it into the interface. Also say what a song expects of a reserved voice when the effect has
+   ended (left silent, envelope as the effect left it).
 4. **Play, stop and the version.** Commands to start a song (or the loaded one), stop it, and
    report the interface version, so superdevkit can refuse a driver it doesn't know. A way to
    tell when the driver is ready after the upload helps too (the forwarding driver answers
@@ -203,8 +204,8 @@ For your planning. None of it is started:
 - A complete SPC700 in superdevkit's emulator, which today stops on any opcode the forwarding
   driver doesn't use.
 - The ARAM check for driver, song and effects together.
-- The effects send their writes through the driver. Their move to the top voices (section 4.3)
-  is being done now.
+- The effects send their writes through the driver. (Their move to the top voices, section 4.3,
+  is already done.)
 
 ## Summary of the requests
 
