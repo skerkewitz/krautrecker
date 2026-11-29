@@ -110,7 +110,8 @@ export type DiagnosticKind =
   | 'detune'
   | 'chordClash'
   | 'outsideKey'
-  | 'registerCrowding';
+  | 'registerCrowding'
+  | 'tempoRounded';
 
 interface DiagnosticBase {
   kind: DiagnosticKind;

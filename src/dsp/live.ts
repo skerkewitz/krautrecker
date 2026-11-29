@@ -8,7 +8,7 @@ import { newScene, newTrack, TRACK_DEFAULTS } from '../model/defaults';
 import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing } from '../model/types';
 import type { SDsp } from './sdsp';
 import { applyVoiceEvent } from './sequencer';
-import { DSP_RATE } from './tables';
+import { tickTimer } from './timer';
 
 /**
  * Live play (MIDI, computer keyboard, zone audition) with the device's real rules.
@@ -91,7 +91,7 @@ export class LivePlayer {
 
   setup(s: LiveSetup): void {
     const tpl = Math.max(1, Math.round(s.timing.ticksPerLine));
-    this.samplesPerTick = (DSP_RATE * 60) / (s.timing.bpm * s.timing.linesPerBeat * tpl);
+    this.samplesPerTick = tickTimer(s.timing.bpm, s.timing.linesPerBeat, tpl).samplesPerTick;
     const built = new Map<string, BuiltSample>();
     for (const x of s.samples) {
       built.set(x.sample.id, { sampleId: x.sample.id, brr: new Uint8Array(0), loopBlock: x.loopBlock, length: x.length, effectiveRate: x.effectiveRate, notes: [] });

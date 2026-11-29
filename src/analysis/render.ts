@@ -4,6 +4,7 @@ import type { IR, VoiceEvent } from '../compiler/ir';
 import { SDsp } from '../dsp/sdsp';
 import { Sequencer } from '../dsp/sequencer';
 import { DSP_RATE } from '../dsp/tables';
+import { tickTimer } from '../dsp/timer';
 import type { Project } from '../model/types';
 
 /**
@@ -67,7 +68,7 @@ export interface RenderOptions {
  * (same arithmetic in the same order), so section boundaries land on the right samples.
  */
 export function tickStartSamples(ir: IR): number[] {
-  const sptAt = (bpm: number) => (DSP_RATE * 60) / (bpm * ir.timing.linesPerBeat * ir.timing.ticksPerLine);
+  const sptAt = (bpm: number) => tickTimer(bpm, ir.timing.linesPerBeat, ir.timing.ticksPerLine).samplesPerTick;
   const tempo = new Map<number, number>();
   for (const g of ir.global) if (g.type === 'tempo') tempo.set(g.tick, g.bpm);
   const starts = [0];

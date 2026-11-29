@@ -24,6 +24,8 @@ the composer stated (see [song-model.md](song-model.md)).
   a slash chord counts as a chord tone, because "D/E" states an E pedal.
 - **Register crowding.** Two instruments holding notes within two semitones of each other for at least
   a beat, which is long enough to hear as masking.
+- **Rounded tempo (hardware).** A tempo that the driver's timer plays 1 % or more off, as `info`,
+  because it is a fact about the hardware rather than a mistake. See [driver.md](driver.md).
 
 ## The analysis command: the composer's measuring ears
 

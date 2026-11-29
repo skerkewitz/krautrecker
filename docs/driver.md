@@ -122,16 +122,34 @@ song-data estimate (3 bytes per event not marked `auto`, see [compiler.md](compi
 steps as composer data at 3 bytes each, so it is too low for arp-heavy songs; it should use the real
 song format once there is one.
 
-## Timing has to be settled before the driver
+## Every tempo is rounded to the driver's timer
 
-The driver counts ticks with an SPC700 timer, which steps every 125 µs (four DSP samples) and fires
-after a divisor of 1 to 256 steps. The compiler's tick is a fractional number of DSP samples: at 125 BPM,
-4 lines per beat and 6 ticks per line it is 640 samples, which happens to be exact, but at 120 BPM it
-would be 666.7 samples, or 166.7 timer steps. A driver must round that, and the song would then drift
-against the preview. The compiler should round each tempo to the timer and use the rounded tick in the
-S-DSP model too, so preview and hardware run at the same speed. The tempo map listed in
-[roadmap.md](roadmap.md) belongs before the driver as well: once the driver plays tempo changes
-correctly, the preview's base-tempo note lengths would sound different from the game.
+The driver counts ticks with SPC700 timer 0 or 1, which steps every 125 µs and signals after a divisor
+of 1 to 256 steps. A step is exactly four DSP samples, because the timers and the DSP run from the same
+clock. A tempo rarely gives a whole number of steps per tick: at 120 BPM, 4 lines per beat and 6 ticks
+per line a tick would be 166.7 steps. A driver has to round that, and if the S-DSP model did not, the
+song would drift against the preview.
+
+So `tickTimer` in [src/dsp/timer.ts](../src/dsp/timer.ts) rounds every tempo, the base tempo and each
+`F` effect, to a whole number of steps, and the compiler, the sequencer, live play and the analysis all
+take the tick length from it. 120 BPM plays at 167 steps, which is 119.76 BPM. A tick longer than 256
+steps, which happens below 78 BPM at 4 × 6 ticks per beat, becomes several timer periods: the
+driver waits for `count` periods of `divisor` steps. The fewest periods that fit are used, so the
+divisor stays large and the error small.
+
+At the usual 4 lines per beat and 6 ticks per line, every tempo from 32 to 300 BPM plays within 0.75 %
+of what was written. Finer grids make the ticks shorter and the steps relatively coarser: at 16 × 12
+ticks per beat near 300 BPM the error reaches 6 %. A tempo that plays 1 % or more off gets an info
+diagnostic, `tempoRounded`, so the composer sees it without being warned about ordinary tempos.
+
+The other choice was an accumulator, as some drivers use: a fixed timer adds the tempo to a counter
+each period and plays a tick on each overflow. The average tempo is then exact, but ticks differ in
+length by one period, and the model would have to copy that pattern tick by tick. Whole ticks are
+simpler to model and to test, and an error below 1 % is inaudible in a game.
+
+The tempo map listed in [roadmap.md](roadmap.md) still belongs before the driver. Once the driver
+plays tempo changes correctly, the preview's note lengths, which the compiler converts at the base
+tempo, would sound different from the game.
 
 ## The release fixes the ARAM layout; the manifest states the song's share
 
