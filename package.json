@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tools",
     "analyze": "tsx tools/analyze.ts",
-    "pattern": "tsx tools/pattern.ts"
+    "pattern": "tsx tools/pattern.ts",
+    "size": "tsx tools/size.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
