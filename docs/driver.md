@@ -150,6 +150,60 @@ simpler to model and to test, and an error below 1 % is inaudible in a game.
 The compiler converts lengths in samples to ticks with a tempo map (see [compiler.md](compiler.md)),
 so a one-shot's end, a release's key-off and a PWM sweep follow tempo changes as the driver will.
 
+## The first driver plays the IR as streams with calls
+
+The driver in [src/driver/](../src/driver/) is a stream player with calls, as decided above, but it
+does not yet play arps and `R` retriggers itself: for now they reach it as key-ons in the stream,
+like every other event. Computing them in the driver is the next step, and the song format will gain
+an operation for it.
+
+The song plays as nine streams: one per voice and one global stream for tempo, echo, main volume,
+the noise clock and echo writes. Each tick the driver runs the global stream first, then voices 0
+to 7, which is the order in which the Sequencer fires a tick's events. A stream runs operations until
+it reaches a wait, which says how many ticks it sleeps. A voice operation writes that voice's
+registers at once, such as VOLL and VOLR for a volume change. Key-on, key-off, noise, pitch
+modulation and echo are bits in registers that all voices share, so the driver collects them and
+writes NON, PMON, EON, KOF and KON once, at the end of the tick. KOF is a level, not a trigger. It
+holds the voices whose last key event on this tick was a key-off, so the bit of a voice that is keyed
+on again is cleared before KON is written.
+
+The format ([src/driver/songData.ts](../src/driver/songData.ts)) follows the sketch that
+`npm run size` measured, and the demos come out at the sizes in the table above: 11.7 to 28.6 KB. A
+byte below $80 is a wait of up to 128 ticks. Every other byte is one of 23 operations followed by its
+arguments, such as 7 bytes for a key-on with its volume, pitch, directory entry and envelope. Each
+stream starts with a list of calls, one per order entry, and ends with a jump back to the loop
+entry's call. Every subroutine ends in a wait and a return, so a stream cannot run past its tick. An
+operation does not name its voice, because the stream does, so identical subroutines are stored once
+across all streams.
+
+When the song ends, the global stream runs what the Sequencer does at its loop point before it
+jumps: FLG's soft reset bit silences every voice, noise and pitch modulation go off, and the tempo,
+echo, main volume and noise clock return to their state just before the loop tick.
+
+Song format version 1 is what this paragraph and the code describe. It will change as music features
+move into the driver, and the version in the song header lets a driver refuse data it cannot play.
+
+## Driver release 1 puts the song after the driver and the echo buffer at the top
+
+[src/driver/image.ts](../src/driver/image.ts) lays out ARAM. Each part starts where the one before
+it ends:
+
+| Address | What |
+| --- | --- |
+| $0000-$0049 | the driver's variables |
+| $0100-$01FF | the stack |
+| $0200 | the driver, 744 bytes, which must end before $0800 |
+| $0800 | the song header and the song data |
+| next page | the sample directory, one entry per sample and per later start block of a PWM pair |
+| after it | the samples |
+| top of ARAM | the echo buffer, sized for the longest delay the song uses |
+
+The driver switches the boot ROM off when it starts its timer, so the echo buffer can take the top
+page. The header gives the directory page, the echo buffer page, the base tempo as a timer divisor and
+periods per tick, and the start of each stream. With this layout, Kernal Panic leaves 9.6 KB of ARAM
+free and the other demos 23 to 25 KB. The reserve for sound effects is still open, as the next
+section says.
+
 ## The release fixes the ARAM layout; the manifest states the song's share
 
 Sound effects and the song share one sample directory (DIR is a single register) and one 64 KB of ARAM.
@@ -174,12 +228,27 @@ out.zip` will sit beside `analyze`, so an agent can export without the browser. 
 cannot play yet produces a `Diagnostic` in the app and the command line, in line with rule 5; it is
 never dropped silently.
 
-## The driver is tested against the IR
+## The driver is tested against the IR in two halves
 
-The driver's test runs it in an SPC700 emulator on every demo song, logs its DSP writes per tick and
-requires them to equal the IR's register writes. superdevkit compares its own sound the same way. The
-SPC700 core passes the [SingleStepTests SPC700 suite](https://github.com/SingleStepTests/spc700) on
-every opcode ([spc700-emulator.md](spc700-emulator.md)), and Mesen, which plays
-`.spc` files headless, can serve as an outside reference. The driver is written for Krautrecker's own SPC700
-assembler ([spc700-assembler.md](spc700-assembler.md)), which keeps the toolchain at Node. superdevkit will need an SPC700 emulator too, so
-a shared set of test logs (a song and its expected DSP writes per tick) could check all of them.
+[src/driver/reference.ts](../src/driver/reference.ts) is a twin of the driver's tick in
+TypeScript: for every tick it gives the DSP writes the driver must make, in their order. The test in
+[src/driver/driver.test.ts](../src/driver/driver.test.ts) checks two things, on every demo song and
+on a short song made for the cases the demos leave out:
+
+- **The writes mean what the IR means.** Played through the DSP registers in front of `SDsp`
+  ([spc700-emulator.md](spc700-emulator.md)), from an ARAM image with the song's samples, the writes
+  must sound as the Sequencer plays the IR, sample for sample, through the loop back.
+- **The driver makes those writes.** The driver runs on the emulated APU, and its DSP writes must
+  equal the reference's, tick for tick, from the start to past the loop. Every tick must also start
+  on time: no later than 1024 CPU cycles after the timer begins it (the demos need at most 574,
+  about 18 samples), and without drift.
+
+The two halves together tie the driver to the S-DSP model, which is what the app plays. A
+deliberately broken driver or reference fails them: a tempo change that ignores the periods per tick,
+or a key-on that leaves its voice's KOF bit set. Mesen, which plays `.spc` files headless, can serve
+as an outside reference once there is an export. superdevkit will need an SPC700 emulator too, so a
+shared set of test logs (a song and its expected DSP writes per tick) could check all of them.
+
+The SPC700 core passes the [SingleStepTests SPC700 suite](https://github.com/SingleStepTests/spc700)
+on every opcode, and the driver is written for Krautrecker's own SPC700 assembler
+([spc700-assembler.md](spc700-assembler.md)), which keeps the toolchain at Node.
