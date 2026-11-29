@@ -28,3 +28,5 @@ also all a real sound driver will receive in Milestone 2.
 | Notes played live | `src/dsp/live.ts` | [live-play.md](live-play.md) |
 | The editor | `src/ui/` | [views.md](views.md), [piano-roll.md](piano-roll.md) |
 | Checks and measurements | `src/compiler/checks.ts`, `src/analysis/` | [checks-and-analysis.md](checks-and-analysis.md) |
+| IR to the SNES sound driver | `src/driver/` | [driver.md](driver.md) |
+| The SPC700 toolchain and emulator | `src/spc700/` | [spc700-assembler.md](spc700-assembler.md), [spc700-emulator.md](spc700-emulator.md) |
