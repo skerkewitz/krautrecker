@@ -28,7 +28,15 @@ export type StreamOp =
   | { op: 'noiseClock'; clock: number }
   | { op: 'echoWrite'; on: boolean }
   /** Every voice off at once (FLG soft reset), noise and pitch modulation off. */
-  | { op: 'silence' };
+  | { op: 'silence' }
+  /**
+   * Plays `count` key-ons on this voice, one every `rate` ticks, cycling through `steps`; the first
+   * at once, in place of a key-on in the stream. Each later one comes first on its tick, before the
+   * stream's operations. Made from the IR's key-ons by `findArps`, never across an order entry.
+   */
+  | { op: 'arp'; rate: number; count: number; steps: KeyOnOp[] };
+
+export type KeyOnOp = Extract<StreamOp, { op: 'keyOn' }>;
 
 export interface TimedOp {
   tick: number;
@@ -168,6 +176,8 @@ export function driverSong(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'loopTic
   }
   if (orderStarts[0] !== 0) orderStarts.unshift(0);
 
+  for (let v = 0; v < 8; v++) streams[v] = findArps(streams[v], orderStarts, ir.totalTicks);
+
   let maxEchoDelay = 0;
   for (const g of ir.global) if (g.type === 'echo') maxEchoDelay = Math.max(maxEchoDelay, g.params.delay & 15);
 
@@ -186,4 +196,83 @@ export function songTick(song: Pick<DriverSong, 'totalTicks' | 'loopTick'>, n: n
 /** True when the driver's tick `n` is a loop back to the loop tick. */
 export function loopsOn(song: Pick<DriverSong, 'totalTicks' | 'loopTick'>, n: number): boolean {
   return n >= song.totalTicks && (n - song.totalTicks) % (song.totalTicks - song.loopTick) === 0;
+}
+
+/** Bytes a key-on takes in the stream, and an arp's operation before its list and per step. */
+const KEY_ON_BYTES = (k: KeyOnOp) => (k.envelope.mode === 'gain' ? 7 : 8);
+const ARP_BYTES = 5;
+const ARP_STEP_BYTES = 8;
+/** Steps an arp's list holds at most: 4 keys over 4 octaves up and down is 30. */
+const ARP_STEPS_MAX = 32;
+
+const sameKeyOn = (a: KeyOnOp, b: KeyOnOp) =>
+  a.srcn === b.srcn && a.pitch === b.pitch && a.volL === b.volL && a.volR === b.volR && a.echo === b.echo && JSON.stringify(a.envelope) === JSON.stringify(b.envelope);
+
+/**
+ * Replaces runs of key-ons on one voice by arps, wherever that saves bytes. A run starts at any
+ * key-on; its later steps are key-ons at a fixed distance (the rate) that come first on their tick,
+ * and their payloads repeat with a period of at most ARP_STEPS_MAX. An arpeggio, a retrigger and a
+ * drum roll are all such runs, so the driver plays them without knowing which one it is. A run stays
+ * inside its order entry, so the entry's subroutine starts and ends with no arp running.
+ */
+export function findArps(ops: TimedOp[], orderStarts: number[], totalTicks: number): TimedOp[] {
+  const out: TimedOp[] = [];
+  for (let i = 0; i < orderStarts.length; i++) {
+    const from = orderStarts[i];
+    const to = orderStarts[i + 1] ?? totalTicks;
+    out.push(...findArpsInSpan(ops.filter((e) => e.tick >= from && e.tick < to), to));
+  }
+  return out;
+}
+
+function findArpsInSpan(ops: TimedOp[], end: number): TimedOp[] {
+  // The first operation on each tick, by its index.
+  const firstAt = new Map<number, number>();
+  ops.forEach((e, i) => {
+    if (!firstAt.has(e.tick)) firstAt.set(e.tick, i);
+  });
+  const leadingKeyOn = (tick: number): number | undefined => {
+    const i = firstAt.get(tick);
+    return i !== undefined && ops[i].op.op === 'keyOn' ? i : undefined;
+  };
+
+  const consumed = new Set<number>();
+  const arpAt = new Map<number, TimedOp>();
+  let busyUntil = -1;
+  for (let i = 0; i < ops.length; i++) {
+    const start = ops[i];
+    if (consumed.has(i) || start.op.op !== 'keyOn' || start.tick < busyUntil) continue;
+    // The rate is the distance to the next key-on that leads its tick.
+    let rate = 0;
+    for (let t = start.tick + 1; t < Math.min(end, start.tick + 256); t++) {
+      if (leadingKeyOn(t) !== undefined) {
+        rate = t - start.tick;
+        break;
+      }
+    }
+    if (!rate) continue;
+    const chain = [i];
+    for (let t = start.tick + rate; t < end; t += rate) {
+      const j = leadingKeyOn(t);
+      if (j === undefined || consumed.has(j)) break;
+      chain.push(j);
+    }
+    const payloads = chain.map((j) => ops[j].op as KeyOnOp);
+
+    // The period that covers the most steps, and the smaller one on a tie.
+    let best = { period: 0, steps: 0, saved: 0 };
+    for (let period = 1; period <= Math.min(ARP_STEPS_MAX, payloads.length - 1); period++) {
+      let steps = period;
+      while (steps < payloads.length && sameKeyOn(payloads[steps], payloads[steps - period])) steps++;
+      const streamed = payloads.slice(0, steps).reduce((n, k) => n + KEY_ON_BYTES(k), 0);
+      const saved = streamed - (ARP_BYTES + period * ARP_STEP_BYTES);
+      if (saved > best.saved) best = { period, steps, saved };
+    }
+    if (best.saved <= 0 || best.steps > 0xffff) continue;
+
+    for (const j of chain.slice(1, best.steps)) consumed.add(j);
+    arpAt.set(i, { tick: start.tick, op: { op: 'arp', rate, count: best.steps, steps: payloads.slice(0, best.period) } });
+    busyUntil = start.tick + (best.steps - 1) * rate;
+  }
+  return ops.flatMap((e, i) => (consumed.has(i) ? [] : [arpAt.get(i) ?? e]));
 }

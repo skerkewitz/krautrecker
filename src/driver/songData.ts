@@ -13,6 +13,9 @@ import { GLOBAL_STREAM, STREAM_COUNT, type DriverSong, type StreamOp, type Timed
  * A byte below $80 is a wait: the stream is done for this tick and runs again value + 1 ticks
  * later. Every other byte is an operation, followed by its arguments. A subroutine always ends in a
  * wait before its return, so a stream never runs past the tick it is on.
+ *
+ * An arp is its step count (a word), its rate, the length of its list and the list itself, inline;
+ * the driver then plays the steps on its own (see ops.ts).
  */
 
 export const SONG_FORMAT_VERSION = 1;
@@ -42,6 +45,7 @@ export const OPERATIONS = [
   'echoWriteOn',
   'echoWriteOff',
   'silence',
+  'arp',
 ] as const;
 
 export type Operation = (typeof OPERATIONS)[number];
@@ -105,7 +109,19 @@ export function encodeOp(o: StreamOp): number[] {
       return [code(o.on ? 'echoWriteOn' : 'echoWriteOff')];
     case 'silence':
       return [code('silence')];
+    case 'arp':
+      return [code('arp'), o.count & 0xff, o.count >> 8, o.rate, o.steps.length, ...o.steps.flatMap(arpStep)];
   }
+}
+
+/**
+ * One step of an arp's list, 8 bytes: bit 0 of the first set for GAIN, bit 1 for echo, then the
+ * key-on's VOLL, VOLR, PL, PH, SRCN, and ADSR1 and ADSR2 (or 0 and GAIN).
+ */
+function arpStep(k: Extract<StreamOp, { op: 'keyOn' }>): number[] {
+  const [a1, a2] = envelopeBytes(k.envelope);
+  const kind = (k.envelope.mode === 'gain' ? 1 : 0) | (k.echo ? 2 : 0);
+  return [kind, k.volL, k.volR, k.pitch & 0xff, k.pitch >> 8, k.srcn, a1, a2];
 }
 
 function wait(out: number[], ticks: number): void {
@@ -129,6 +145,11 @@ function subroutine(ops: TimedOp[], from: number, to: number): number[] {
       cursor = e.tick;
     }
     out.push(...encodeOp(e.op));
+    // The driver moves past an arp's list and starts counting again from 0.
+    if (e.op.op === 'arp') {
+      if (out.length - e.op.steps.length * 8 - tickStart > BYTES_PER_TICK_MAX) endTick();
+      tickStart = out.length;
+    }
   }
   wait(out, to - cursor);
   endTick();

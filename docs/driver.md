@@ -152,10 +152,8 @@ so a one-shot's end, a release's key-off and a PWM sweep follow tempo changes as
 
 ## The first driver plays the IR as streams with calls
 
-The driver in [src/driver/](../src/driver/) is a stream player with calls, as decided above, but it
-does not yet play arps and `R` retriggers itself: for now they reach it as key-ons in the stream,
-like every other event. Computing them in the driver is the next step, and the song format will gain
-an operation for it.
+The driver in [src/driver/](../src/driver/) is a stream player with calls, as decided above, and it
+plays arps and `R` retriggers itself (see the next section).
 
 The song plays as nine streams: one per voice and one global stream for tempo, echo, main volume,
 the noise clock and echo writes. Each tick the driver runs the global stream first, then voices 0
@@ -168,9 +166,9 @@ holds the voices whose last key event on this tick was a key-off, so the bit of 
 on again is cleared before KON is written.
 
 The format ([src/driver/songData.ts](../src/driver/songData.ts)) follows the sketch that
-`npm run size` measured, and the demos come out at the sizes in the table above: 11.7 to 28.6 KB. A
-byte below $80 is a wait of up to 128 ticks. Every other byte is one of 23 operations followed by its
-arguments, such as 7 bytes for a key-on with its volume, pitch, directory entry and envelope. Each
+`npm run size` measured. A byte below $80 is a wait of up to 128 ticks. Every other byte is one of 24
+operations followed by its arguments, such as 7 bytes for a key-on with its volume, pitch, directory
+entry and envelope. Each
 stream starts with a list of calls, one per order entry, and ends with a jump back to the loop
 entry's call. Every subroutine ends in a wait and a return, so a stream cannot run past its tick. An
 operation does not name its voice, because the stream does, so identical subroutines are stored once
@@ -183,6 +181,38 @@ echo, main volume and noise clock return to their state just before the loop tic
 Song format version 1 is what this paragraph and the code describe. It will change as music features
 move into the driver, and the version in the song header lets a driver refuse data it cannot play.
 
+## The driver plays arps from the key-ons they make, found in the IR
+
+An arp step in the compiler is a whole new note: it picks the zone for its key, which may be another
+sample an octave up, and it takes the held key's volume and pan, a fresh envelope and a voice from
+the allocator. A retrigger is the same. So the exact record of what an arp plays is the IR's key-ons,
+and the driver plays those instead of computing the steps from the held pitches and the rate, as the
+decision above first put it. The compiler needs no change, and the sound stays exactly what the S-DSP
+model plays.
+
+`findArps` in [src/driver/ops.ts](../src/driver/ops.ts) looks for runs of key-ons on one voice that
+come at a fixed distance, the rate, and repeat a list of at most 32 key-ons. Each later key-on of a
+run must come first on its tick, because the driver plays a step before the voice's stream on that
+tick. A run that saves bytes becomes one `arp` operation: its step count, its rate and its list,
+8 bytes per key-on. The driver then plays one step every `rate` ticks until the count runs out. A
+run never crosses the start of an order entry, so every subroutine starts and ends with no arp
+running, and identical subroutines can still be stored once.
+
+The search does not know what an arpeggio is, so it also finds a retrigger (a list of one), a
+repeating bass line and a drum pattern. That is why the demos shrink further than the size table
+above predicted for arps alone:
+
+| Song | Stream with calls | With arps | Predicted for arps | ARAM free |
+| --- | --- | --- | --- | --- |
+| Autobahn 16 bit | 11.7 | 8.9 | 9.2 | 27.6 |
+| Kernal Panic | 28.6 | 11.5 | 12.2 | 26.9 |
+| Datasette Dreams | 14.5 | 6.9 | 7.3 | 31.2 |
+| Sprite Run | 18.7 | 9.3 | 9.8 | 32.5 |
+
+Sizes are in KB; "ARAM free" is what the layout below leaves after the driver, the song data, the
+samples and the echo buffer. Arps cover 3617 of Kernal Panic's 4184 key-ons, and 796 to 1744 in the
+other demos.
+
 ## Driver release 1 puts the song after the driver and the echo buffer at the top
 
 [src/driver/image.ts](../src/driver/image.ts) lays out ARAM. Each part starts where the one before
@@ -190,9 +220,9 @@ it ends:
 
 | Address | What |
 | --- | --- |
-| $0000-$0049 | the driver's variables |
+| $0000-$00B7 | the driver's variables, including each voice's arp |
 | $0100-$01FF | the stack |
-| $0200 | the driver, 744 bytes, which must end before $0800 |
+| $0200 | the driver, 928 bytes, which must end before $0800 |
 | $0800 | the song header and the song data |
 | next page | the sample directory, one entry per sample and per later start block of a PWM pair |
 | after it | the samples |
@@ -200,9 +230,8 @@ it ends:
 
 The driver switches the boot ROM off when it starts its timer, so the echo buffer can take the top
 page. The header gives the directory page, the echo buffer page, the base tempo as a timer divisor and
-periods per tick, and the start of each stream. With this layout, Kernal Panic leaves 9.6 KB of ARAM
-free and the other demos 23 to 25 KB. The reserve for sound effects is still open, as the next
-section says.
+periods per tick, and the start of each stream. With this layout the demos leave 26.9 to 32.5 KB of
+ARAM free. The reserve for sound effects is still open, as the next section says.
 
 ## The release fixes the ARAM layout; the manifest states the song's share
 
@@ -239,13 +268,22 @@ on a short song made for the cases the demos leave out:
   ([spc700-emulator.md](spc700-emulator.md)), from an ARAM image with the song's samples, the writes
   must sound as the Sequencer plays the IR, sample for sample, through the loop back.
 - **The driver makes those writes.** The driver runs on the emulated APU, and its DSP writes must
-  equal the reference's, tick for tick, from the start to past the loop. Every tick must also start
-  on time: no later than 1024 CPU cycles after the timer begins it (the demos need at most 574,
-  about 18 samples), and without drift.
+  equal the reference's, tick for tick, from the start to past the loop. The ticks must not drift,
+  and each tick's last write, KON, must come within 8 ms of the tick's start and before the next
+  tick.
 
 The two halves together tie the driver to the S-DSP model, which is what the app plays. A
 deliberately broken driver or reference fails them: a tempo change that ignores the periods per tick,
-or a key-on that leaves its voice's KOF bit set. Mesen, which plays `.spc` files headless, can serve
+a key-on that leaves its voice's KOF bit set, an arp step played after the voice's stream instead of
+before it, or an arp that runs across an order entry.
+
+The S-DSP model applies a tick's writes at the tick's first sample; the driver needs time to make
+them. KON comes last, so a tick's notes start when its streams are done: half a millisecond to a
+millisecond after the tick in the median, under 4 ms in 99 ticks of 100, and at most 6.8 ms, at the
+start of an order entry, where every stream calls its next subroutine and most voices key on. One
+KON write keys all of a tick's voices together, so a chord never flams; the notes of a busy tick just
+come a few milliseconds late together. If that ever matters, the driver's inner loop can be made
+faster by inlining its register writes. Mesen, which plays `.spc` files headless, can serve
 as an outside reference once there is an export. superdevkit will need an SPC700 emulator too, so a
 shared set of test logs (a song and its expected DSP writes per tick) could check all of them.
 

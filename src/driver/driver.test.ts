@@ -15,6 +15,8 @@ import { DRIVER_ADDRESS } from './songData';
 
 /** Ticks past the song's end the tests play, so the loop back is covered. */
 const AFTER_END = 40;
+/** CPU cycles after its start by which a tick's writes are done: 8 ms. */
+const LATEST_WRITE = 8192;
 /** A demo song takes a few seconds to play through both ways. */
 const SLOW = 60_000;
 
@@ -99,28 +101,27 @@ function expectDriverMakesReferenceWrites({ song, image, ticks }: Case): void {
   expect(log.filter((e) => e.tick === -1).map((e) => e.write)).toEqual(init);
   const byTick: Write[][] = Array.from({ length: ticks }, () => []);
   const firstCycle: number[] = Array(ticks).fill(-1);
+  const lastCycle: number[] = Array(ticks).fill(-1);
   for (const e of log) {
     if (e.tick < 0 || e.tick >= ticks) continue;
     byTick[e.tick].push(e.write);
     if (firstCycle[e.tick] < 0) firstCycle[e.tick] = e.cycle;
+    lastCycle[e.tick] = e.cycle;
   }
   for (let n = 0; n < ticks; n++) expect(byTick[n], `tick ${n}`).toEqual(ref.writes[n]);
 
   // A tick starts up to 128 cycles early, because the timer's first step comes at the next multiple
-  // of 128 cycles after it is switched on, and its first write comes after the streams played
-  // before that write. The ticks never drift from the tempo.
-  let expected = timerOn;
-  let earliest = 0;
-  let latest = 0;
+  // of 128 cycles after it is switched on. Its last write, KON, comes when its streams are played:
+  // the demos need up to 6.8 ms at the start of an order entry, where every stream calls its next
+  // subroutine. The ticks never drift from the tempo, and a tick's writes end before the next tick.
+  let start = timerOn;
   for (let n = 0; n < ticks; n++) {
     if (firstCycle[n] >= 0) {
-      earliest = Math.min(earliest, firstCycle[n] - expected);
-      latest = Math.max(latest, firstCycle[n] - expected);
+      expect(firstCycle[n] - start, `tick ${n} starts early`).toBeGreaterThanOrEqual(-128);
+      expect(lastCycle[n] - start, `tick ${n} ends late`).toBeLessThanOrEqual(Math.min(LATEST_WRITE, ref.cycles[n] - 128));
     }
-    expected += ref.cycles[n];
+    start += ref.cycles[n];
   }
-  expect(earliest).toBeGreaterThanOrEqual(-128);
-  expect(latest).toBeLessThanOrEqual(1024);
 }
 
 const demos = DEMOS.map((d) => {
@@ -203,6 +204,17 @@ function syntheticCase(): Case {
     keyOn(30, { echo: true }),
     at(33, { type: 'pitchMod', enabled: true }),
   ];
+  // An arp of three steps every 2 ticks across the order entry at tick 8, one step in GAIN mode
+  // with echo, and a volume change on the tick of a step.
+  const arpSteps: Partial<KeyOnEvent>[] = [{ pitch: 0x0800 }, { pitch: 0x0a00, envelope: { mode: 'gain', gain: 0x30 }, echo: true }, { pitch: 0x0c00 }];
+  for (let t = 1; t < 21; t += 2) voices[2].push(keyOn(t, arpSteps[((t - 1) / 2) % 3]));
+  voices[2].push(at(11, { type: 'setVolume', volL: 20, volR: 100 }));
+  voices[2].sort((a, b) => a.tick - b.tick);
+  // A retrigger every 3 ticks, broken once by a pitch change that comes before the key-on.
+  for (let t = 24; t < 40; t += 3) {
+    if (t === 33) voices[3].push(at(t, { type: 'setPitch', pitch: 0x0900 }));
+    voices[3].push(keyOn(t, { pitch: 0x0900, volL: 50 }));
+  }
   voices[7] = [keyOn(26, { startBlock: 2, pairVoice: true }), at(38, { type: 'keyOff' })];
   const global: GlobalEvent[] = [
     { tick: 0, type: 'mainVolume', volL: 100, volR: 90 },
@@ -235,6 +247,20 @@ function syntheticCase(): Case {
 
 describe('the driver on a song made for its edge cases', () => {
   const c = syntheticCase();
+
+  it('turns the repeated key-ons into arps that end at each order entry', () => {
+    const arps = (v: number) => c.song.streams[v].flatMap((e) => (e.op.op === 'arp' ? [[e.tick, e.op.rate, e.op.count, e.op.steps.length]] : []));
+    // Ticks 1-7 and 9-19 on voice 2, split at the order entry starting at tick 8.
+    expect(arps(2)).toEqual([
+      [1, 2, 4, 3],
+      [9, 2, 6, 3],
+    ]);
+    // The retrigger runs to tick 30; at 33 the key-on comes after a pitch change, and a new run starts.
+    expect(arps(3)).toEqual([
+      [24, 3, 3, 1],
+      [33, 3, 3, 1],
+    ]);
+  });
 
   it('uses tempos of one, two and three timer periods per tick', () => {
     const counts = c.song.streams[8].flatMap((e) => (e.op.op === 'tempo' ? [e.op.count] : []));
