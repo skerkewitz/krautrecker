@@ -1,6 +1,6 @@
 import type { GlobalEvent, IR, VoiceEvent } from '../compiler/ir';
 import type { SDsp } from './sdsp';
-import { DSP_RATE } from './tables';
+import { tickTimer } from './timer';
 
 /**
  * Plays compiled IR on an S-DSP model: fires each tick's events, then renders that tick's
@@ -91,7 +91,7 @@ export class Sequencer {
 
   private samplesPerTickAt(bpm: number): number {
     const t = this.timing;
-    return (DSP_RATE * 60) / (bpm * t.linesPerBeat * t.ticksPerLine);
+    return tickTimer(bpm, t.linesPerBeat, t.ticksPerLine).samplesPerTick;
   }
 
   /**

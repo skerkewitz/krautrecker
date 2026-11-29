@@ -1,4 +1,6 @@
 import type { GlobalEvent, IR, VoiceEvent } from '../compiler/ir';
+import { DSP_RATE } from '../dsp/tables';
+import { tickTimer } from '../dsp/timer';
 
 /**
  * How many bytes of ARAM the song data would take on a driver that plays the IR as a byte stream,
@@ -304,7 +306,7 @@ export function measureSongSize(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'lo
   });
 
   const { timing, aram } = ir;
-  const ticksPerSecond = (timing.bpm * timing.linesPerBeat * Math.max(1, Math.round(timing.ticksPerLine))) / 60;
+  const ticksPerSecond = DSP_RATE / tickTimer(timing.bpm, timing.linesPerBeat, timing.ticksPerLine).samplesPerTick;
   const used = aram.driver + aram.directory + aram.samplesTotal + aram.echo;
   return {
     ticks: ir.totalTicks,

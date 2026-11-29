@@ -33,7 +33,9 @@ Tempo, main volume and echo settings can change during the song. Global effects 
 tracks during stage 2 and resolved in a second pass in tick order, because a slide on one track must
 continue from a value that another track set earlier, and stage 2 runs one track over the whole song
 before the next. When two tracks set the same value on the same tick, the later track wins. The IR
-keeps its tick grid; the sequencer changes its samples-per-tick at each tempo event.
+keeps its tick grid; the sequencer changes its samples-per-tick at each tempo event. Every tempo is
+rounded to a whole number of the sound driver's 125 µs timer steps per tick, so the S-DSP model plays
+at the speed the SNES will ([driver.md](driver.md)).
 
 `Project.loopOrderIndex` marks where the song continues after its last order entry, as almost every
 SNES track plays an intro once. When playback starts mid-song or jumps back to the loop point, the

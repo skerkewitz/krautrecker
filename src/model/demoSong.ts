@@ -400,7 +400,7 @@ function arrange(): Song {
       // A short fall as the last note is let go (D18), then the linear release.
       .fx(61, 0, fx('D', 0x18))
       .note(62, 0, NOTE_OFF);
-    a.scene('scn_lane', 'Überholspur', [[motorikBar], [eighths], [motorBass], [prog, { volume: 88 }], [pad2], [lead], [cruise]]);
+    a.scene('scn_lane', 'Überholspur', [[motorikBar], [eighths], [motorBass], [prog, { volume: 88 }], [pad2], [lead, { volume: 94 }], [cruise]]);
   }
 
   // The exit before B: the groove once more; in the last bar the arp and one pad voice drop out,

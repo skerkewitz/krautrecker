@@ -1,5 +1,5 @@
 import { buildSample, type BuiltSample } from '../brr/sampleBuild';
-import { DSP_RATE } from '../dsp/tables';
+import { tickTimer } from '../dsp/timer';
 import type { Project, SceneId } from '../model/types';
 import { allocateVoices, describeNote } from './allocate';
 import { runChecks } from './checks';
@@ -14,6 +14,8 @@ export interface CompileOptions {
 
 /** Bytes per song event in the song-data estimate (command byte + ~2 argument bytes). */
 const BYTES_PER_EVENT = 3;
+/** A tempo the timer plays this far off (as a fraction) gets an info diagnostic. */
+const TEMPO_ROUNDING_SHOWN = 0.01;
 /** Each sample directory entry holds a start and a loop address: 2 x 16 bits. */
 const DIRECTORY_ENTRY_BYTES = 4;
 
@@ -24,7 +26,8 @@ const DIRECTORY_ENTRY_BYTES = 4;
 export function compileSong(project: Project, options: CompileOptions = {}): IR {
   const { timing, hardware } = project;
   const tpl = Math.max(1, Math.round(timing.ticksPerLine));
-  const samplesPerTick = (DSP_RATE * 60) / (timing.bpm * timing.linesPerBeat * tpl);
+  // The tick as the driver's timer counts it, so the model plays at the SNES's speed.
+  const samplesPerTick = tickTimer(timing.bpm, timing.linesPerBeat, tpl).samplesPerTick;
   const diagnostics: Diagnostic[] = [];
 
   // Samples: build BRR (cached per sample) and assign directory slots in project order.
@@ -112,6 +115,23 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   if (!echo.writeEnabled) global.push({ tick: 0, type: 'echoWrite', enabled: false });
   // Events from global effects, in tick order (stable: same-tick events keep their track order).
   global.push(...ctx.globalEvents.map((e, i) => ({ e, i })).sort((a, b) => a.e.tick - b.e.tick || a.i - b.i).map((x) => x.e));
+
+  // The timer plays each tempo at a whole number of 125 µs steps per tick; say so where that is
+  // far enough off to notice.
+  const roundedBpm = new Set<number>();
+  for (const e of global) {
+    if (e.type !== 'tempo' || roundedBpm.has(e.bpm)) continue;
+    roundedBpm.add(e.bpm);
+    const played = tickTimer(e.bpm, timing.linesPerBeat, tpl).bpm;
+    if (Math.abs(played - e.bpm) / e.bpm < TEMPO_ROUNDING_SHOWN) continue;
+    diagnostics.push({
+      kind: 'tempoRounded',
+      severity: 'info',
+      category: 'hardware',
+      message: `${e.bpm} BPM plays at ${played.toFixed(1)} BPM: the SPC700 timer counts a tick in steps of 125 µs. Fewer lines per beat or ticks per line make the steps finer.`,
+      tick: e.tick,
+    });
+  }
 
   const aram = estimateAram(project, built, alloc.lanes, global.filter((e) => !isAutoGlobal(e)).length);
   if (aram.total > aram.capacity) {
