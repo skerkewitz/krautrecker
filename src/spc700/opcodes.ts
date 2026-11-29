@@ -1,7 +1,7 @@
 /**
  * The SPC700's 256 opcodes, in the operand syntax Sony's documentation uses and most SPC700
- * assemblers follow. One table serves the assembler, the disassembler and later the emulator, so
- * the three cannot disagree about an encoding.
+ * assemblers follow. One table serves the assembler, the disassembler and the emulator, so the
+ * three cannot disagree about an encoding or a cycle count.
  *
  * Operand kinds:
  * - registers A, X, Y, YA, SP, PSW and the carry C, and the indirect forms (X), (Y), (X)+;
@@ -58,6 +58,8 @@ export interface Opcode {
   reversed: boolean;
   /** Bytes including the opcode. */
   size: number;
+  /** CPU cycles; a branch that is taken takes 2 more. */
+  cycles: number;
 }
 
 /** Bytes each operand kind takes in the instruction. */
@@ -112,6 +114,27 @@ const MATRIX: string[][] = [
   ['BEQ rel', 'TCALL 15', 'CLR1 dp.7', 'BBC dp.7, rel', 'MOV A, dp+X', 'MOV A, abs+X', 'MOV A, abs+Y', 'MOV A, [dp]+Y', 'MOV X, dp', 'MOV X, dp+Y', 'MOV dp, dp', 'MOV Y, dp+X', 'INC Y', 'MOV Y, A', 'DBNZ Y, rel', 'STOP'],
 ];
 
+// Cycles per opcode, laid out like MATRIX. A taken branch (Bxx, BBS, BBC, CBNE, DBNZ) adds 2.
+// prettier-ignore
+const CYCLES: number[][] = [
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 4, 6, 8],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 6, 5, 2, 2, 4, 6],
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 4, 5, 4],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 6, 5, 2, 2, 3, 8],
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 4, 6, 6],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 4, 5, 2, 2, 4, 3],
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 4, 5, 5],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 3, 6],
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 2, 4, 5],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 12, 5],
+  [3, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 2, 4, 4],
+  [2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 3, 4],
+  [3, 8, 4, 5, 4, 5, 4, 7, 2, 5, 6, 4, 5, 2, 4, 9],
+  [2, 8, 4, 5, 5, 6, 6, 7, 4, 5, 5, 5, 2, 2, 6, 3],
+  [2, 8, 4, 5, 3, 4, 3, 6, 2, 4, 5, 3, 4, 3, 4, 3],
+  [2, 8, 4, 5, 4, 5, 5, 6, 3, 4, 5, 4, 2, 2, 4, 3],
+];
+
 function parseEntry(opcode: number, spec: string): Opcode {
   const space = spec.indexOf(' ');
   const mnemonic = space < 0 ? spec : spec.slice(0, space);
@@ -132,7 +155,7 @@ function parseEntry(opcode: number, spec: string): Opcode {
   });
   const reversed = operands.length === 2 && operands[0] === 'dp' && (operands[1] === 'dp' || operands[1] === '#imm');
   const size = 1 + operands.reduce((n, o) => n + OPERAND_BYTES[o], 0);
-  const entry: Opcode = { opcode, mnemonic, operands, reversed, size };
+  const entry: Opcode = { opcode, mnemonic, operands, reversed, size, cycles: CYCLES[opcode >> 4][opcode & 15] };
   if (fixed !== undefined) entry.fixed = fixed;
   return entry;
 }

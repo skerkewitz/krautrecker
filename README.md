@@ -166,6 +166,9 @@ cells changed gets a new clip of its own, so other scenes that shared its clip s
 tracker uses the same text for the system
 clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ctrl+V accepts it back.
 
+For work on the SPC700 core, `npm run spc700-tests -- <dir> --download` fetches the SingleStepTests
+suite into a directory and runs all 256,000 cases ([docs/spc700-emulator.md](docs/spc700-emulator.md)).
+
 `size` compiles each song it is given and reports how many bytes its song data would take on the SNES,
 for a pure stream player and for drivers that compute arps, modulation or PWM pairs themselves, next to
 the ARAM left after driver, samples and echo buffer. [docs/driver.md](docs/driver.md) explains what the
