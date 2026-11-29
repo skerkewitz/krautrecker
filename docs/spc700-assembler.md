@@ -20,11 +20,11 @@ and the SPC700 emulator will too, so the three cannot disagree about an encoding
 The table was checked entry by entry against two references, the
 [SNESdev wiki](https://snes.nesdev.org/wiki/SPC-700_instruction_set) and the
 [Super Famicom wiki](https://wiki.superfamicom.org/spc700-reference), which agree with it on all 256
-mnemonics, operand forms and sizes. Two encoding details rest on a single source:
-[fullsnes](https://problemkaputt.de/fullsnes.htm) gives the source-first byte order of the
-memory-to-memory forms, and no fetched page states that a branch offset counts from the next
-instruction, though every emulator does it that way. The SingleStepTests suite will settle both when
-the emulator runs it.
+mnemonics, operand forms and sizes. The references left two encoding details thin: the source-first
+byte order of the memory-to-memory forms, and that a branch offset counts from the next instruction.
+The emulator settles both, because it decodes with this table and passes the SingleStepTests suite
+on every opcode ([spc700-emulator.md](spc700-emulator.md)). The suite also confirms every cycle
+count in the table.
 
 ## The syntax follows Sony's documentation
 

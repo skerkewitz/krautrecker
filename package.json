@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tools",
     "analyze": "tsx tools/analyze.ts",
     "pattern": "tsx tools/pattern.ts",
-    "size": "tsx tools/size.ts"
+    "size": "tsx tools/size.ts",
+    "spc700-tests": "tsx tools/spc700-tests.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
