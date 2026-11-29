@@ -14,7 +14,9 @@ feedback and write enable.
 It is not cycle-exact. Register writes take effect at once, the key-on delay of a few samples is
 skipped, and samples are held as separate arrays rather than inside a 64 KB ARAM image with a sample
 directory. A key-on may therefore name a start block: it stands in for a second directory entry that
-points into the same sample, which is how a PWM pair's second voice starts later in the cycle. The noise generator and pitch modulation follow blargg's snes_spc and Anomie's S-DSP notes
+points into the same sample, which is how a PWM pair's second voice starts later in the cycle. For
+the SPC700 emulator, `DspRegisters` puts the chip's register file in front of the model and reads
+samples through the directory in ARAM ([spc700-emulator.md](spc700-emulator.md)). The noise generator and pitch modulation follow blargg's snes_spc and Anomie's S-DSP notes
 as recalled from memory; the tests confirm the noise register's maximal period and rates, but the exact
 cycle order of noise and pitch-modulation updates is unverified. A real emulator core (kickoff §8, out
 of scope) would replace this model as the "hardware-exact" player.
