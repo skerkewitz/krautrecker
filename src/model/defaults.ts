@@ -7,7 +7,7 @@ import type { Cell, Clip, Device, DeviceMode, Envelope, Project, Scene, Slot, Tr
  * patterns by song tracks, clips and scenes. Version 5 added synth waveforms (`Sample.synth`). Version 6 added track mute and solo.
  * Version 7 added PWM devices (`Device.pwm`, `SynthWave.pwm`).
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** Instant attack, no decay, full sustain: the note holds until key-off. */
 export const DEFAULT_ENVELOPE: Envelope = { attack: 15, decay: 7, sustainLevel: 7, sustainRate: 0 };

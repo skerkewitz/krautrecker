@@ -75,6 +75,16 @@ describe('project file', () => {
     expect(reloaded).toEqual(project);
   });
 
+  it('migrates a schema 7 arp with the random direction to up', () => {
+    const project = grooveProject();
+    const raw = JSON.parse(serializeProject(project));
+    raw.schemaVersion = 7;
+    raw.devices[0].arp.direction = 'random';
+    const migrated = parseProject(JSON.stringify(raw));
+    expect(migrated.devices[0].arp.direction).toBe('up');
+    expect(migrated.devices.slice(1)).toEqual(project.devices.slice(1));
+  });
+
   it('rejects files from a newer schema and files without a version', () => {
     expect(() => parseProject(JSON.stringify({ ...grooveProject(), schemaVersion: SCHEMA_VERSION + 1 }))).toThrow(/newer/);
     expect(() => parseProject('{"title":"x"}')).toThrow(/schemaVersion/);

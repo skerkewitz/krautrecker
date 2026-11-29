@@ -38,6 +38,15 @@ const MIGRATIONS: Record<number, Migration> = {
   // 6 -> 7: devices may play PWM on two voices; `normalize` switches it off for old devices. The
   // version makes older builds refuse files whose PWM leads they would play as plain saws.
   6: (raw) => ({ ...raw, schemaVersion: 7 }),
+  // 7 -> 8: the arp's `random` direction is gone; such devices play `up`, the default.
+  7: (raw) => ({
+    ...raw,
+    devices: (raw.devices as Raw[] | undefined)?.map((d) => {
+      const arp = d.arp as Raw | undefined;
+      return arp?.direction === 'random' ? { ...d, arp: { ...arp, direction: 'up' } } : d;
+    }),
+    schemaVersion: 8,
+  }),
 };
 
 interface OldTrack {

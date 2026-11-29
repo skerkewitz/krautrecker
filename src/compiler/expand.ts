@@ -3,7 +3,6 @@ import type { Cell, Clip, Device, DeviceId, Effect, Project, Sample, Scene, Trac
 import { NOTE_CUT, NOTE_OFF } from '../model/types';
 import { noteName } from '../model/notes';
 import { clipLine, mixStart, slotFor, songIndex, type TrackMixStart } from '../model/song';
-import { hashString, mulberry32 } from '../util/prng';
 import { initChipNote, noiseEffectClock, switchNoise, withSurround, zoneNoiseClock } from './chip';
 import * as envelope from './envelope';
 import { pitchFor, playLengthSamples, selectZone, stereoVolume, zoneRoot } from './instrument';
@@ -127,8 +126,6 @@ export interface PairVoice {
 }
 
 export interface ExpandContext {
-  /** Only the seed is needed here; live play passes just that. */
-  project: Pick<Project, 'seed'>;
   tpl: number;
   samplesPerTick: number;
   devices: Map<string, Device>;
@@ -295,14 +292,11 @@ export class TrackProcessor {
   private arpStart = 0;
   private arpStep = 0;
   private uniq = 0;
-  private readonly rng: () => number;
 
   constructor(
     private ctx: ExpandContext,
     private track: number,
-  ) {
-    this.rng = mulberry32((ctx.project.seed ^ hashString(`track:${track}`)) >>> 0);
-  }
+  ) {}
 
   enterScene(ss: SongScene): void {
     this.ss = ss;
@@ -610,7 +604,7 @@ export class TrackProcessor {
     const rate = Math.max(1, device.arp.rate);
     if ((tick - this.arpStart) % rate !== 0) return;
     const seq = arpSequence(keys, device.arp.direction, device.arp.octaves);
-    const pick = device.arp.direction === 'random' ? seq[Math.floor(this.rng() * seq.length)] : seq[this.arpStep % seq.length];
+    const pick = seq[this.arpStep % seq.length];
     this.arpStep++;
     if (this.solo) this.replace(this.solo, tick);
     this.solo = this.makeActive(device, pick.note, pick.vol, pick.pan, pick.column, `t${this.track}`, pick.source, tick);

@@ -53,7 +53,6 @@ export function compileSong(project: Project, options: CompileOptions = {}): IR 
   // Stage 1 + 2: device logic per track.
   const globalFx: GlobalFxCommand[] = [];
   const ctx: ExpandContext = {
-    project,
     tpl,
     samplesPerTick,
     devices: new Map(project.devices.map((d) => [d.id, d])),

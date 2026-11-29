@@ -21,6 +21,7 @@ about to change:
 | [views.md](views.md) | The scene grid, song view and tracker, the piano roll's place in the bottom panel, and the selection they share |
 | [piano-roll.md](piano-roll.md) | What the piano roll does, and how it reads and writes tracker cells |
 | [style-guide.md](style-guide.md) | The island layout, the named colours and the named UI components, and the rules for using them |
+| [driver.md](driver.md) | The SPC700 sound driver: why it is our own, its two interfaces, the stream-or-sequencer measurement, the export zip |
 | [checks-and-analysis.md](checks-and-analysis.md) | The compiler's musical and hardware checks; the analysis command |
 | [roadmap.md](roadmap.md) | Known gaps in the prototype and the next steps |
 

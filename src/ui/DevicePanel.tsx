@@ -16,7 +16,7 @@ const MODES: { value: DeviceMode; label: string; help: string }[] = [
   { value: 'drum', label: 'Drum', help: 'Each key plays its zone at a fixed pitch; choke groups cut each other.' },
 ];
 
-const DIRECTIONS: ArpDirection[] = ['up', 'down', 'upDown', 'asPlayed', 'random'];
+const DIRECTIONS: ArpDirection[] = ['up', 'down', 'upDown', 'asPlayed'];
 
 /** Hardware ADSR times (approximate), for labels. */
 const ATTACK_MS = [4100, 2600, 1500, 1000, 640, 380, 260, 160, 96, 64, 40, 24, 16, 10, 6, 0];

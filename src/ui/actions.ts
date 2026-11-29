@@ -7,7 +7,7 @@ import { liveDeviceId, store } from './store';
 
 /** Transport and audition actions shared by toolbar, keyboard and MIDI. */
 
-let liveFor: Pick<Project, 'devices' | 'samples' | 'timing' | 'seed' | 'hardware'> | null = null;
+let liveFor: Pick<Project, 'devices' | 'samples' | 'timing' | 'hardware'> | null = null;
 
 export function syncEngine(): void {
   const s = store.getState();
@@ -15,8 +15,8 @@ export function syncEngine(): void {
   engine.setSamples(p.samples.map((x) => buildSample(x)));
   engine.setSilent(silentTracks(p));
   // Live play needs devices, samples, timing and echo; resend only when one of them changed.
-  if (!liveFor || liveFor.devices !== p.devices || liveFor.samples !== p.samples || liveFor.timing !== p.timing || liveFor.seed !== p.seed || liveFor.hardware !== p.hardware) {
-    liveFor = { devices: p.devices, samples: p.samples, timing: p.timing, seed: p.seed, hardware: p.hardware };
+  if (!liveFor || liveFor.devices !== p.devices || liveFor.samples !== p.samples || liveFor.timing !== p.timing || liveFor.hardware !== p.hardware) {
+    liveFor = { devices: p.devices, samples: p.samples, timing: p.timing, hardware: p.hardware };
     engine.setLive(liveSetupFor(p));
   }
   if (s.ui.playing) engine.setIR(s.ui.playMode === 'scene' ? store.sceneIR(s.ui.currentSceneId) : store.songIR());

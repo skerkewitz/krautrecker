@@ -136,7 +136,7 @@ the samples inside; ☰ → **Open** loads one back.
 
 ## Command-line tools
 
-Two commands let you check and edit a song without opening the app. Both take a saved project file,
+Three commands let you check and edit a song without opening the app. All three take a saved project file,
 `demo` for the song the app opens with, or `demo:<id>` for any demo (`autobahn`, `kernal-panic`,
 `datasette-dreams`, `sprite-run`).
 
@@ -147,6 +147,7 @@ npm run analyze -- demo:sprite-run            # one of the C64-style demos
 npm run analyze -- song.json --wav mix.wav --stems stems/
 npm run pattern -- export song.json "Verse" verse.txt
 npm run pattern -- import song.json "Verse" verse.txt --out song2.json
+npm run size -- song.json demo:kernal-panic   # song data per driver design, against free ARAM
 ```
 
 `analyze` renders the song through the same compiler and S-DSP model the app plays, once through the
@@ -164,6 +165,11 @@ plays, with every clip looped to the scene length. Import replaces the scene's c
 cells changed gets a new clip of its own, so other scenes that shared its clip stay as they were. The
 tracker uses the same text for the system
 clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ctrl+V accepts it back.
+
+`size` compiles each song it is given and reports how many bytes its song data would take on the SNES,
+for a pure stream player and for drivers that compute arps, modulation or PWM pairs themselves, next to
+the ARAM left after driver, samples and echo buffer. [docs/driver.md](docs/driver.md) explains what the
+numbers are for.
 
 ## Where to read next
 

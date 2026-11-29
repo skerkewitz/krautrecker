@@ -145,5 +145,6 @@ before, and panning never makes a sound quieter than leaving it centred.
 
 The ARAM estimate adds the assumed driver size (8 KB by default), 4 bytes per sample directory entry
 (one per sample, plus one per later start block a PWM pair keys on), the real BRR sizes, the echo buffer (2 KB per 16 ms of delay) and the song data. Song data is a rough
-guess until Milestone 2 picks a driver: 3 bytes per IR event the composer caused. Per-tick events from
-slides and vibrato are excluded, because a driver computes those itself.
+guess until the driver has a song format: 3 bytes per IR event not marked `auto`. Per-tick events from
+slides and vibrato are excluded, but arp steps count, at less than a key-on really takes.
+`npm run size` sizes the song data for several driver designs ([driver.md](driver.md)).

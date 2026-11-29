@@ -29,7 +29,6 @@ export interface LiveSetup {
   /** Samples without PCM, with the build facts that pitch and note length depend on. */
   samples: { sample: Sample; effectiveRate: number; length: number; loopBlock: number }[];
   timing: Timing;
-  seed: number;
   echo: EchoSettings;
   mainVolumeL: number;
   mainVolumeR: number;
@@ -43,7 +42,6 @@ export function liveSetupFor(project: Project): LiveSetup {
       return { sample: { ...s, pcm: '' }, effectiveRate: b.effectiveRate, length: b.length, loopBlock: b.loopBlock };
     }),
     timing: project.timing,
-    seed: project.seed,
     echo: project.hardware.echo,
     mainVolumeL: project.hardware.mainVolumeL,
     mainVolumeR: project.hardware.mainVolumeR,
@@ -99,7 +97,6 @@ export class LivePlayer {
       built.set(x.sample.id, { sampleId: x.sample.id, brr: new Uint8Array(0), loopBlock: x.loopBlock, length: x.length, effectiveRate: x.effectiveRate, notes: [] });
     }
     const fields = {
-      project: { seed: s.seed },
       tpl,
       samplesPerTick: this.samplesPerTick,
       devices: new Map(s.devices.map((d) => [d.id, d])),
