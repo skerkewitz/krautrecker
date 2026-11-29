@@ -194,7 +194,7 @@ export interface Pwm {
 }
 
 export type DeviceMode = 'mono' | 'legato' | 'poly' | 'arp' | 'drum';
-export type ArpDirection = 'up' | 'down' | 'upDown' | 'asPlayed' | 'random';
+export type ArpDirection = 'up' | 'down' | 'upDown' | 'asPlayed';
 
 /**
  * Hardware ADSR values, exactly as the S-DSP registers take them. Using the raw ranges keeps

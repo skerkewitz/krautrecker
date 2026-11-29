@@ -33,8 +33,12 @@ The **mode** decides how notes share voices:
 | `mono` | one voice; each new note keys on again |
 | `legato` | one voice; an overlapping note changes the pitch without a new key-on, with an optional portamento time |
 | `poly` | up to `maxVoices` voices, so a chord costs one voice per note |
-| `arp` | the held notes are played one after another on one voice, at `rate` ticks per step, over 1–4 octaves, in the order `up`, `down`, `upDown`, `asPlayed` or `random` (seeded from the project) |
+| `arp` | the held notes are played one after another on one voice, at `rate` ticks per step, over 1–4 octaves, in the order `up`, `down`, `upDown` or `asPlayed` |
 | `drum` | each key plays its zone; hits ring out, and a hit cuts the running hit of its choke group |
+
+The kickoff also listed a seeded `random` order. It was dropped in schema 8 because no song needed it,
+and because the sound driver plays arps itself ([driver.md](driver.md)) and would otherwise need the
+compiler's random-number generator on the SPC700. Files with a `random` arp load as `up`.
 
 How these rules become voice assignments is in [compiler.md](compiler.md).
 

@@ -84,7 +84,7 @@ describe('device modes', () => {
 });
 
 describe('arpeggiator', () => {
-  const chord = (direction: string, octaves = 1, seed = 1): IR =>
+  const chord = (direction: string, octaves = 1): IR =>
     compileSong(
       fixture(
         [
@@ -94,7 +94,6 @@ describe('arpeggiator', () => {
             cells: [[0, 0, { note: 64 }], [0, 1, { note: 60 }], [0, 2, { note: 67 }], [2, 0, { note: NOTE_OFF }], [2, 1, { note: NOTE_OFF }], [2, 2, { note: NOTE_OFF }]],
           },
         ],
-        (p) => (p.seed = seed),
       ),
     );
 
@@ -114,14 +113,6 @@ describe('arpeggiator', () => {
 
   it('spans several octaves', () => {
     expect(keyOns(chord('up', 2)).map((k) => k.note)).toEqual([60, 64, 67, 72, 76, 79]);
-  });
-
-  it('random is seeded: same seed, same notes', () => {
-    const a = keyOns(chord('random', 2, 7)).map((k) => k.note);
-    const b = keyOns(chord('random', 2, 7)).map((k) => k.note);
-    expect(a).toEqual(b);
-    const others = [1, 2, 3, 4, 5].map((s) => keyOns(chord('random', 2, s)).map((k) => k.note).join());
-    expect(new Set([...others, a.join()]).size).toBeGreaterThan(1);
   });
 
   it('releases when all keys are up', () => {
