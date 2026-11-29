@@ -57,11 +57,12 @@ workflow redeploys by hand.
 
 ## Using it
 
-The window is laid out like VS Code. The editor sits in the middle. The activity bar on the far
-left opens the Devices, Samples, Song (order list) and Hardware views in the left sidebar, and its
-☰ menu holds the file commands and the keyboard shortcuts. The bottom panel holds the piano roll, voice
+The window is laid out like VS Code, with every area in its own island. The editor sits in the
+middle. The activity bar on the far left opens the Devices, Samples, Song (order list) and Hardware
+views in the left sidebar, and its ☰ menu holds the file commands, the keyboard shortcuts and the
+style guide. The bottom panel holds the piano roll, voice
 usage, the ARAM estimate, diagnostics and comments, and the right sidebar shows the compiled IR. Ctrl+B, Ctrl+J and Ctrl+Alt+B
-show or hide the left sidebar, the panel and the IR view, and every edge can be dragged to resize.
+show or hide the left sidebar, the panel and the IR view, and the gap between two islands can be dragged to resize them.
 
 A song has tracks, clips and scenes. A track plays one device for the whole song. A clip holds one
 track's notes and has its own length; in a longer scene it loops, so a one-bar drum clip fills a

@@ -1,0 +1,504 @@
+/*
+ * Base elements and the named components of kit.tsx. Colours are always palette variables
+ * (src/ui/palette.ts); docs/style-guide.md says what each name is for.
+ */
+
+:root {
+  --gap: 6px;
+  --radius-island: 10px;
+  --radius: 6px;
+  --radius-small: 4px;
+  --header-height: 38px;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--ground);
+  color: var(--text);
+  font: 13px/1.35 var(--font-ui);
+}
+
+/* ---------------------------------------------------------------- base elements */
+
+button,
+input,
+select {
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-small);
+  padding: 2px 8px;
+}
+button {
+  background: var(--control);
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--divider-strong);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+/* Values sit in sunken boxes, so it is clear at a glance what can be edited. */
+input,
+select {
+  background: var(--inset);
+  box-shadow: inset 0 1px 2px var(--shadow);
+}
+input[type='number'] {
+  padding: 2px 4px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+input[type='checkbox'] {
+  accent-color: var(--primary);
+  box-shadow: none;
+}
+input[type='range'] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--primary);
+}
+:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 1px;
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border: 1px solid var(--divider);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-small);
+  background: var(--control);
+}
+
+.dim {
+  color: var(--text-muted);
+}
+.bad {
+  color: var(--danger-text);
+}
+.small {
+  font-size: 11.5px;
+}
+.right {
+  margin-left: auto;
+}
+.pad {
+  padding: 8px;
+}
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------- Island */
+
+.island {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-island);
+  overflow: hidden;
+}
+.island-row {
+  flex-direction: row;
+  align-items: center;
+}
+.island-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.island-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--header-height);
+  padding: 0 6px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--divider);
+}
+.island-title {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.island-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--divider);
+}
+.island-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------- Section, Divider, ButtonRow, Spacer */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--divider);
+}
+.section:first-child {
+  border-top: 0;
+}
+.section-title {
+  margin: 0 0 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.divider {
+  width: 1px;
+  align-self: stretch;
+  min-height: 18px;
+  margin: 4px 2px;
+  background: var(--divider);
+}
+.button-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+
+/* ---------------------------------------------------------------- TabBar, Tab */
+
+.tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tab:hover:not(.active) {
+  color: var(--text);
+  background: var(--control);
+}
+.tab.active {
+  color: var(--text);
+  background: var(--hover);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+/* ---------------------------------------------------------------- List, ListItem */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+  max-height: 220px;
+  padding: 6px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--divider);
+}
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.list-item:hover:not(:disabled) {
+  background: var(--control);
+  border-color: transparent;
+}
+.list-item.active {
+  background: var(--selected);
+  border-color: var(--divider);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.idx {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  border-radius: var(--radius-small);
+}
+.icon-button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--control);
+}
+.icon-button.danger:hover:not(:disabled) {
+  color: var(--danger-text);
+}
+.toggle-button.on.tone-success,
+button.on {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+.toggle-button.on.tone-danger {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+/* ---------------------------------------------------------------- Badge, Tag, TrackChip, LinkMark */
+
+.badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.badge.tone-neutral {
+  background: var(--divider);
+  color: var(--text);
+}
+.badge.tone-primary {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.badge.tone-secondary {
+  background: var(--secondary-soft);
+  color: var(--secondary);
+}
+.badge.tone-success {
+  background: var(--success-soft);
+  color: var(--success-bright);
+}
+.badge.tone-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.badge.tone-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.tag {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 15px;
+  white-space: nowrap;
+  color: var(--on-accent);
+}
+.tag.tone-neutral {
+  background: var(--divider-strong);
+  color: var(--text);
+}
+.tag.tone-primary {
+  background: var(--primary);
+}
+.tag.tone-secondary {
+  background: var(--secondary);
+}
+.tag.tone-success {
+  background: var(--success-bright);
+}
+.tag.tone-warning {
+  background: var(--warning);
+}
+.tag.tone-danger {
+  background: var(--danger-text);
+}
+
+.track-chip {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.track-chip.md {
+  width: 9px;
+  height: 28px;
+}
+.track-chip.sm {
+  width: 7px;
+  height: 14px;
+}
+.link-mark {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- Row, ValueField, Slider, NoteInput */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.row-label {
+  width: 86px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.row input:not([type]),
+.row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+.value-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.value-field input,
+.value-field select {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+}
+.value-field.highlight {
+  color: var(--primary);
+}
+.value-field.highlight input {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.slider input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+}
+.slider-value {
+  width: 66px;
+  flex-shrink: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.note-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------------------------------------------------------------- Dialog */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--shadow);
+}
+.dialog {
+  max-width: min(640px, 92vw);
+  max-height: 84vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-island);
+  box-shadow: 0 12px 40px var(--shadow);
+}
+.dialog.wide {
+  width: min(1040px, 94vw);
+  max-width: none;
+}
+.dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px 8px 14px;
+  font-weight: 600;
+  background: var(--raised);
+  border-bottom: 1px solid var(--divider);
+}

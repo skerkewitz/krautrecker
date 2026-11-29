@@ -1,17 +1,23 @@
-/** Colours and metrics shared by the canvas views (they cannot read CSS variables cheaply). */
+import { palette, TRACK_COLORS } from './palette';
+
+/**
+ * Colours and metrics of the canvas views, which cannot read CSS variables cheaply. Shared colours
+ * come from the palette; the rest are data colours of the tracker (one per field) and its rows.
+ */
 export const theme = {
   font: '13px "JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace',
   lineHeight: 17,
-  bg: '#14161b',
+  bg: palette.sunken,
   bgBeat: '#1a1d24',
   bgBar: '#20242d',
   rowCursor: '#2b3242',
   rowCursorEdit: '#3a2630',
   rowPlay: '#1f3a2f',
   selection: 'rgba(110, 160, 255, 0.25)',
-  cursorBox: '#ffd166',
-  gutter: '#5b6272',
-  gutterBeat: '#9aa3b5',
+  cursorBox: palette.primary,
+  // Line numbers keep 4.5:1 contrast on the row colours above.
+  gutter: '#858d9e',
+  gutterBeat: '#c3c9d4',
   empty: '#3a404c',
   note: '#e8ecf3',
   noteOff: '#ff8fa3',
@@ -22,11 +28,14 @@ export const theme = {
   chord: '#7fd4c1',
   chordHold: 'rgba(127, 212, 193, 0.35)',
   chordInvalid: '#ff6b6b',
-  comment: '#6cb6ff',
-  separator: '#2a2f3a',
+  comment: palette.secondary,
+  separator: palette.border,
   warn: 'rgba(255, 170, 60, 0.35)',
   error: 'rgba(255, 80, 90, 0.45)',
   voiceBusy: '#1c2430',
+  // Parts of the ARAM bar that have no colour of their own elsewhere.
+  aramDriver: '#6c7a96',
+  aramDirectory: '#a0a8b8',
   reserved: '#24181c',
 };
 
@@ -55,12 +64,7 @@ export function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: 
   return ctx;
 }
 
-/**
- * A colour per track position for the scene grid and the song view. Neighbours differ in hue and
- * lightness, so they stay apart for colour-blind eyes too. Derived, never stored in the project.
- */
-const TRACK_COLORS = ['#ff8f6b', '#ffd166', '#7ee08a', '#6ec8ff', '#c39bff', '#ff8fa3', '#9fb0c8', '#5fe0d0', '#e0c08a', '#b8c4d6'];
-
+/** The colour of the track at this position (see `TRACK_COLORS`). */
 export function trackColor(index: number): string {
   return TRACK_COLORS[((index % TRACK_COLORS.length) + TRACK_COLORS.length) % TRACK_COLORS.length];
 }

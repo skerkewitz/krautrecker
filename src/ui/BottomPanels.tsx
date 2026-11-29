@@ -4,6 +4,8 @@ import { hex } from '../model/notes';
 import { loopAfterInsert, loopAfterRemove, loopAfterSwap } from './orderEdit';
 import { createScene, deleteScene, duplicateScene } from './sceneEdit';
 import { store, useStore } from './store';
+import { List, ListItem, Tag } from './kit';
+import { palette } from './palette';
 import { prepareCanvas, theme } from './theme';
 
 // ------------------------------------------------------------------ order list
@@ -49,18 +51,20 @@ export function OrderList() {
 
   return (
     <div className="order-list">
-      <div className="order-items">
+      <List label="Order list">
         {project.order.map((id, i) => (
-          <div key={i} className={`order-item${i === ui.orderIndex ? ' active' : ''}`} onClick={() => select(i)}>
+          <ListItem key={i} active={i === ui.orderIndex} onClick={() => select(i)}>
             <span className="idx">{hex(i, 2)}</span> {names.get(id) ?? '?'}
             {i === loop && (
-              <span className="loop-mark" title="Loop point: after the last entry, the song continues here">
-                ↻
+              <span className="right">
+                <Tag tone="success" title="Loop point: after the last entry, the song continues here">
+                  LOOP
+                </Tag>
               </span>
             )}
-          </div>
+          </ListItem>
         ))}
-      </div>
+      </List>
       <div className="button-row">
         <button
           title="Insert the current scene after the selection"
@@ -147,19 +151,19 @@ export function VoiceMeter() {
     const bw = w / n;
     const unit = (h - 4) / 8;
     // Available voices line.
-    ctx.fillStyle = '#3a4150';
+    ctx.fillStyle = palette.divider;
     ctx.fillRect(0, h - available * unit - 1, w, 1);
     ir.voiceUsage.forEach((u, i) => {
       const x = i * bw;
-      ctx.fillStyle = '#4fa36b';
+      ctx.fillStyle = palette.success;
       ctx.fillRect(x, h - u.used * unit, Math.max(1, bw - (bw > 3 ? 1 : 0)), u.used * unit);
       if (u.demand > available) {
-        ctx.fillStyle = '#e5484d';
+        ctx.fillStyle = palette.danger;
         ctx.fillRect(x, h - Math.min(8, u.demand) * unit, Math.max(1, bw - (bw > 3 ? 1 : 0)), (Math.min(8, u.demand) - u.used) * unit + 2);
       }
     });
     // Scene boundaries.
-    ctx.fillStyle = '#2c3240';
+    ctx.fillStyle = palette.border;
     ir.lines.forEach((l, i) => {
       if (l.line === 0) ctx.fillRect(i * bw, 0, 1, h);
     });
@@ -168,7 +172,7 @@ export function VoiceMeter() {
       ctx.fillRect(cursorLine * bw, 0, Math.max(1, bw), h);
     }
     if (playLine >= 0) {
-      ctx.fillStyle = '#7ee08a';
+      ctx.fillStyle = palette.successBright;
       ctx.fillRect(playLine * bw, 0, 2, h);
     }
   });
@@ -196,11 +200,11 @@ export function VoiceMeter() {
 // ------------------------------------------------------------------ ARAM meter
 
 const ARAM_PARTS = [
-  { key: 'driver', label: 'Driver (assumed)', color: '#6c7a96' },
-  { key: 'directory', label: 'Sample directory', color: '#a0a8b8' },
-  { key: 'samplesTotal', label: 'BRR samples', color: '#4fa36b' },
-  { key: 'echo', label: 'Echo buffer', color: '#c39bff' },
-  { key: 'song', label: 'Song data (estimate)', color: '#ffb86b' },
+  { key: 'driver', label: 'Driver (assumed)', color: theme.aramDriver },
+  { key: 'directory', label: 'Sample directory', color: theme.aramDirectory },
+  { key: 'samplesTotal', label: 'BRR samples', color: palette.success },
+  { key: 'echo', label: 'Echo buffer', color: theme.pan },
+  { key: 'song', label: 'Song data (estimate)', color: palette.warning },
 ] as const;
 
 function kb(bytes: number): string {

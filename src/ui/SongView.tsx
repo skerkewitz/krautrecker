@@ -10,6 +10,7 @@ import { chordMarks, keySpans, laneBlocks, loopLine, songLines, songSections, te
 import { silentTracks } from '../model/song';
 import { MuteSolo } from './MuteSolo';
 import { setLayout, store, useStore } from './store';
+import { Divider, IslandToolbar, TrackChip } from './kit';
 import { trackColor } from './theme';
 
 /**
@@ -76,11 +77,11 @@ export function SongView() {
 
   return (
     <div className="song-view">
-      <div className="sv-bar">
+      <IslandToolbar className="sv-bar">
         <span className="dim">
           {sections.length} sections · {lengthLabel(total, linesPerBar)} · loop from {hex(loopIndex(project), 2)}
         </span>
-        <span className="sv-sep" />
+        <Divider />
         <button title="Move the selected section earlier" disabled={!sel || selected <= 0} onClick={() => edit((p) => moveEntry(p, selected, -1), selected - 1)}>
           ← Move
         </button>
@@ -114,14 +115,14 @@ export function SongView() {
         >
           ↻ Loop here
         </button>
-        <span className="sv-sep" />
+        <Divider />
         <button className="icon-button" title="Zoom out" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}>
           −
         </button>
         <button className="icon-button" title="Zoom in" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}>
           +
         </button>
-      </div>
+      </IslandToolbar>
 
       <div className="sv-scroll">
         <div className="sv-body" style={{ width: LABEL_W + width + 24 }}>
@@ -174,7 +175,7 @@ export function SongView() {
                 key={track.id}
                 label={
                   <>
-                    <span className="sg-chip" style={{ background: color }} /> <span className="sv-label-name">{track.name}</span>
+                    <TrackChip index={ti} size="sm" /> <span className="sv-label-name">{track.name}</span>
                     <MuteSolo index={ti} />
                   </>
                 }

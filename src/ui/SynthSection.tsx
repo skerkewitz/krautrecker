@@ -5,7 +5,7 @@ import type { Device, Oscillator, Oscillator2, Pwm, SynthWave, Waveform as Wave 
 import { Waveform } from './SamplePanel';
 import { store, useStore } from './store';
 import { DEFAULT_PWM, deviceSynth, setDevicePwm, setDeviceSynth, synthSamplesOf, withPwm } from './synthEdit';
-import { Row, Slider } from './widgets';
+import { Row, Section, Slider } from './kit';
 
 const WAVES: { value: Wave; label: string }[] = [
   { value: 'sine', label: 'Sine' },
@@ -49,8 +49,7 @@ export function SynthSection({ device }: { device: Device }) {
   const patchPwm = (patch: Partial<Pwm>, key: string) => pwm && setPwm({ ...pwm, ...patch }, key);
 
   return (
-    <fieldset>
-      <legend>Oscillator</legend>
+    <Section title="Oscillator">
       <Waveform sample={preview} />
       {pwm && <div className="dim small">The saw both voices play; together they make the pulse.</div>}
       <Row label="Wave">
@@ -145,7 +144,7 @@ export function SynthSection({ device }: { device: Device }) {
       <div className="dim small">
         {samples.length} waveforms (one per octave), {(bytes / 1024).toFixed(1)} KB of BRR in total.
       </div>
-    </fieldset>
+    </Section>
   );
 }
 

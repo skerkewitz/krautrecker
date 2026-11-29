@@ -37,4 +37,7 @@ topic document for the part you change before structural changes.
   a lower-case `d:` path makes every suite fail at `describe`.
 - Do not edit `docs/KICKOFF.md` unless asked. Record decisions that go beyond it in the topic document
   they affect (see [docs/README.md](docs/README.md)); a new topic gets its own file and a line in that index.
+- Build UI from the named parts in [docs/style-guide.md](docs/style-guide.md): colours by name from
+  `src/ui/palette.ts` (no raw hex in components or CSS) and components from `src/ui/kit.tsx`. A new
+  colour or component gets a name there, a sample in the in-app style guide and a line in that document.
 - Keep comments short and explain SNES-specific reasons, as the existing code does.

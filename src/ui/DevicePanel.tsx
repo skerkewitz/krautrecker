@@ -6,7 +6,7 @@ import { GainSection, ReleaseSection, TremoloSection } from './EnvelopeSections'
 import { store, useStore } from './store';
 import { SynthSection } from './SynthSection';
 import { createSynthDevice, deleteDevice, duplicateDevice, removeZone, SYNTH_PRESETS } from './synthEdit';
-import { NoteInput, NumberInput, Row, Slider } from './widgets';
+import { List, ListItem, NoteInput, NumberInput, Row, Section, Slider } from './kit';
 
 const MODES: { value: DeviceMode; label: string; help: string }[] = [
   { value: 'poly', label: 'Poly', help: 'Up to Max voices notes at once; chords cost real voices.' },
@@ -68,14 +68,14 @@ export function DevicePanel() {
 
   return (
     <div className="side-panel">
-      <div className="list">
+      <List label="Devices">
         {devices.map((d) => (
-          <div key={d.id} className={`list-item${d.id === selected ? ' active' : ''}`} onClick={() => store.setUi({ selectedDeviceId: d.id })}>
+          <ListItem key={d.id} active={d.id === selected} onClick={() => store.setUi({ selectedDeviceId: d.id })}>
             {d.name} <span className="dim right">{d.pwm ? `${d.mode} · PWM` : d.mode}</span>
-          </div>
+          </ListItem>
         ))}
         {devices.length === 0 && <div className="dim pad">No devices yet.</div>}
-      </div>
+      </List>
       <div className="button-row">
         <button onClick={add}>New device</button>
         <select
@@ -153,8 +153,7 @@ function DeviceEditor({ device }: { device: Device }) {
       <ChipSettings device={device} set={set} />
 
       {device.mode === 'arp' && (
-        <fieldset>
-          <legend>Arpeggio</legend>
+        <Section title="Arpeggio">
           <Row label="Rate" title="Ticks per step">
             <Slider value={device.arp.rate} min={1} max={24} onChange={(v) => set({ arp: { ...device.arp, rate: v } }, 'arprate')} format={(v) => `${v} ticks`} />
           </Row>
@@ -170,7 +169,7 @@ function DeviceEditor({ device }: { device: Device }) {
           <Row label="Octaves">
             <Slider value={device.arp.octaves} min={1} max={4} onChange={(v) => set({ arp: { ...device.arp, octaves: v } }, 'arpoct')} />
           </Row>
-        </fieldset>
+        </Section>
       )}
       {device.mode === 'legato' && (
         <Row label="Portamento" title="Glide time between legato notes in ticks (0 = jump).">
@@ -178,8 +177,7 @@ function DeviceEditor({ device }: { device: Device }) {
         </Row>
       )}
 
-      <fieldset>
-        <legend>Envelope (hardware ADSR)</legend>
+      <Section title="Envelope (hardware ADSR)">
         <Row label="Attack">
           <Slider value={device.envelope.attack} min={0} max={15} onChange={(v) => setEnv({ attack: v })} format={(v) => ms(ATTACK_MS[v])} />
         </Row>
@@ -192,19 +190,22 @@ function DeviceEditor({ device }: { device: Device }) {
         <Row label="Sustain rate" title="How fast the note fades while held, after reaching the sustain level.">
           <Slider value={device.envelope.sustainRate} min={0} max={31} onChange={(v) => setEnv({ sustainRate: v })} format={(v) => ms(SR_MS[v])} />
         </Row>
-      </fieldset>
+      </Section>
       <GainSection device={device} set={set} />
       <ReleaseSection device={device} set={set} />
 
-      <fieldset>
-        <legend>
-          <input
-            type="checkbox"
-            checked={!!device.vibrato}
-            onChange={(e) => set({ vibrato: e.target.checked ? { depth: 0.2, rate: 24, delay: 12, fadeIn: 0 } : null }, 'vib')}
-          />{' '}
-          Vibrato
-        </legend>
+      <Section
+        title={
+          <>
+            <input
+              type="checkbox"
+              checked={!!device.vibrato}
+              onChange={(e) => set({ vibrato: e.target.checked ? { depth: 0.2, rate: 24, delay: 12, fadeIn: 0 } : null }, 'vib')}
+            />{' '}
+            Vibrato
+          </>
+        }
+      >
         {device.vibrato && (
           <>
             <Row label="Depth">
@@ -221,11 +222,10 @@ function DeviceEditor({ device }: { device: Device }) {
             </Row>
           </>
         )}
-      </fieldset>
+      </Section>
       <TremoloSection device={device} set={set} />
 
-      <fieldset>
-        <legend>Zones (first match wins)</legend>
+      <Section title="Zones (first match wins)">
         {device.zones.map((z, i) => (
           <div key={i} className="zone">
             <div className="zone-head">
@@ -283,7 +283,7 @@ function DeviceEditor({ device }: { device: Device }) {
         <button disabled={samples.length === 0} onClick={() => set({ zones: [...device.zones, newZone(samples[0].id)] }, 'zones')}>
           + Zone
         </button>
-      </fieldset>
+      </Section>
     </div>
   );
 }

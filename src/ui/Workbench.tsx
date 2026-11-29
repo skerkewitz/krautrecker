@@ -12,7 +12,9 @@ import { showRoll } from './navigate';
 import { PianoRoll } from './PianoRoll';
 import { CloseIcon, DevicesIcon, HardwareIcon, MenuIcon, SamplesIcon, SongIcon } from './icons';
 import { clampSize, DEFAULT_LAYOUT, LIMITS, type BottomTab, type LeftView } from './layout';
+import { Badge, Dialog, IconButton, Island, IslandHeader, Kbd, Spacer, Tab, TabBar } from './kit';
 import { SamplePanel } from './SamplePanel';
+import { StyleGuide } from './StyleGuide';
 import { setLayout, store, useStore } from './store';
 
 // ------------------------------------------------------------------ activity bar
@@ -54,6 +56,7 @@ export function ActivityBar() {
 function MainMenu() {
   const [open, setOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [styleGuide, setStyleGuide] = useState(false);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -117,10 +120,12 @@ function MainMenu() {
           <MenuItem label="Toggle IR view" hint="Ctrl+Alt+B" onClick={run(() => setLayout((l) => ({ rightOpen: !l.rightOpen })))} />
           <div className="menu-sep" />
           <MenuItem label="Keyboard shortcuts" onClick={run(() => setShortcuts(true))} />
+          <MenuItem label="Style guide" hint="colours and components" onClick={run(() => setStyleGuide(true))} />
         </div>
       )}
       <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => void openFile(e.target.files)} />
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
+      {styleGuide && <StyleGuide onClose={() => setStyleGuide(false)} />}
     </div>
   );
 }
@@ -162,34 +167,21 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
   return (
-    <div className="dialog-backdrop" onMouseDown={onClose}>
-      <div className="dialog" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          Keyboard shortcuts
-          <button className="icon-button" onClick={onClose} aria-label="Close">
-            <CloseIcon />
-          </button>
-        </div>
-        <table className="shortcuts">
-          <tbody>
-            {SHORTCUTS.map(([k, v]) => (
-              <tr key={k}>
-                <td>
-                  <kbd>{k}</kbd>
-                </td>
-                <td>{v}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Dialog title="Keyboard shortcuts" onClose={onClose}>
+      <table className="shortcuts">
+        <tbody>
+          {SHORTCUTS.map(([k, v]) => (
+            <tr key={k}>
+              <td>
+                <Kbd>{k}</Kbd>
+              </td>
+              <td>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Dialog>
   );
 }
 
@@ -199,13 +191,12 @@ export function LeftSidebar() {
   const view = useStore((s) => s.ui.layout.leftView);
   const title = VIEWS.find((v) => v.id === view)!.title;
   return (
-    <aside className="sidebar left">
-      <div className="sidebar-title">{title}</div>
+    <Island label={title} header={<IslandHeader title={title} />}>
       {view === 'devices' && <DevicePanel />}
       {view === 'samples' && <SamplePanel />}
       {view === 'song' && <OrderList />}
       {view === 'hardware' && <HardwarePanel />}
-    </aside>
+    </Island>
   );
 }
 
@@ -225,19 +216,26 @@ export function BottomPanel() {
   const problems = useMemo(() => store.songIR().diagnostics.filter((d) => d.severity !== 'info').length, [project]);
   const comments = project.scenes.reduce((n, p) => n + p.comments.length, 0);
   return (
-    <section className="bottom-panel">
-      <div className="panel-tabs">
-        {TABS.map((t) => (
-          <button key={t.id} className={`panel-tab${t.id === tab ? ' active' : ''}`} onClick={() => (t.id === 'roll' ? showRoll() : setLayout({ bottomTab: t.id }))}>
-            {t.title}
-            {t.id === 'diagnostics' && problems > 0 && <span className="badge">{problems}</span>}
-            {t.id === 'comments' && comments > 0 && <span className="badge">{comments}</span>}
-          </button>
-        ))}
-        <button className="icon-button panel-close" title="Hide panel (Ctrl+J)" aria-label="Hide panel" onClick={() => setLayout({ bottomOpen: false })}>
-          <CloseIcon />
-        </button>
-      </div>
+    <Island
+      label="Panel"
+      header={
+        <IslandHeader>
+          <TabBar label="Panel">
+            {TABS.map((t) => (
+              <Tab key={t.id} active={t.id === tab} onClick={() => (t.id === 'roll' ? showRoll() : setLayout({ bottomTab: t.id }))}>
+                {t.title}
+                {t.id === 'diagnostics' && problems > 0 && <Badge tone="warning">{problems}</Badge>}
+                {t.id === 'comments' && comments > 0 && <Badge tone="secondary">{comments}</Badge>}
+              </Tab>
+            ))}
+          </TabBar>
+          <Spacer />
+          <IconButton label="Hide panel (Ctrl+J)" onClick={() => setLayout({ bottomOpen: false })}>
+            <CloseIcon />
+          </IconButton>
+        </IslandHeader>
+      }
+    >
       <div className="panel-body">
         {tab === 'roll' && <PianoRoll />}
         {tab === 'voices' && <VoiceMeter />}
@@ -245,7 +243,7 @@ export function BottomPanel() {
         {tab === 'diagnostics' && <Diagnostics />}
         {tab === 'comments' && <CommentsPanel />}
       </div>
-    </section>
+    </Island>
   );
 }
 

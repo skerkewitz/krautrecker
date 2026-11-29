@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { describeGain, formatSeconds, releaseSeconds } from '../compiler/envelope';
 import { hex } from '../model/notes';
 import type { Device, Release } from '../model/types';
-import { Row, Slider } from './widgets';
+import { Row, Section, Slider } from './kit';
 
 /** Device editor sections for release, the advanced GAIN envelope and tremolo. */
 
@@ -18,8 +18,7 @@ export function ReleaseSection({ device, set }: { device: Device; set: SetDevice
   const rel = device.release;
   const setRel = (patch: Partial<Release>) => set({ release: { ...rel, ...patch } }, 'rel');
   return (
-    <fieldset>
-      <legend>Release</legend>
+    <Section title="Release">
       <Row label="Mode" title="Key-off always releases in about 8 ms. Longer releases switch the voice to a GAIN decrease at note-off and key it off once it is silent. CUT and the cut effect stay hard cuts.">
         <select value={rel.mode} onChange={(e) => setRel({ mode: e.target.value as Release['mode'] })}>
           {RELEASE_MODES.map((m) => (
@@ -34,7 +33,7 @@ export function ReleaseSection({ device, set }: { device: Device; set: SetDevice
           <Slider value={rel.rate} min={1} max={31} onChange={(v) => setRel({ rate: v })} format={(v) => `${v}: ${formatSeconds(releaseSeconds({ ...rel, rate: v }))}`} />
         </Row>
       )}
-    </fieldset>
+    </Section>
   );
 }
 
@@ -80,10 +79,13 @@ export function GainSection({ device, set }: { device: Device; set: SetDevice })
   const base = g === null ? 0 : gainBase(g);
   const amount = g === null ? 0 : base === 0 ? g & 0x7f : g & 0x1f;
   return (
-    <fieldset>
-      <legend>
-        <input type="checkbox" checked={g !== null} onChange={(e) => setGain(e.target.checked ? 0x7f : null)} /> Advanced: GAIN envelope
-      </legend>
+    <Section
+      title={
+        <>
+          <input type="checkbox" checked={g !== null} onChange={(e) => setGain(e.target.checked ? 0x7f : null)} /> Advanced: GAIN envelope
+        </>
+      }
+    >
       {g !== null && (
         <>
           <div className="dim small">Notes key on with this raw GAIN byte instead of the ADSR envelope above.</div>
@@ -105,17 +107,20 @@ export function GainSection({ device, set }: { device: Device; set: SetDevice })
           <div className="dim small">{describeGain(g)}</div>
         </>
       )}
-    </fieldset>
+    </Section>
   );
 }
 
 export function TremoloSection({ device, set }: { device: Device; set: SetDevice }) {
   const t = device.tremolo;
   return (
-    <fieldset>
-      <legend>
-        <input type="checkbox" checked={!!t} onChange={(e) => set({ tremolo: e.target.checked ? { depth: 32, rate: 12, delay: 0 } : null }, 'trem')} /> Tremolo
-      </legend>
+    <Section
+      title={
+        <>
+          <input type="checkbox" checked={!!t} onChange={(e) => set({ tremolo: e.target.checked ? { depth: 32, rate: 12, delay: 0 } : null }, 'trem')} /> Tremolo
+        </>
+      }
+    >
       {t && (
         <>
           <Row label="Depth" title="How far the volume dips below full volume at the trough. Quieter notes dip proportionally.">
@@ -129,6 +134,6 @@ export function TremoloSection({ device, set }: { device: Device; set: SetDevice
           </Row>
         </>
       )}
-    </fieldset>
+    </Section>
   );
 }

@@ -9,7 +9,8 @@ import { base64ToInt16 } from '../util/base64';
 import { syncEngine } from './actions';
 import { store, useStore } from './store';
 import { prepareCanvas, theme } from './theme';
-import { NoteInput, NumberInput, Row } from './widgets';
+import { List, ListItem, NoteInput, NumberInput, Row } from './kit';
+import { palette } from './palette';
 
 const RATES = [32000, 24000, 16000, 12000, 8000];
 
@@ -41,16 +42,16 @@ export function SamplePanel() {
 
   return (
     <div className="side-panel">
-      <div className="list">
+      <List label="Samples">
         {samples.map((s, i) => (
-          <div key={s.id} className={`list-item${s.id === selected ? ' active' : ''}`} onClick={() => store.setUi({ selectedSampleId: s.id })}>
+          <ListItem key={s.id} active={s.id === selected} onClick={() => store.setUi({ selectedSampleId: s.id })}>
             <span className="idx">{i.toString(16).toUpperCase().padStart(2, '0')}</span> {s.name}
             {s.synth && <span className="dim"> · synth</span>}
             <span className="dim right">{(buildSample(s).brr.length / 1024).toFixed(1)} KB</span>
-          </div>
+          </ListItem>
         ))}
         {samples.length === 0 && <div className="dim pad">No samples yet. Import WAV files, or create a synth in the Devices view.</div>}
-      </div>
+      </List>
       <div className="button-row">
         <button onClick={() => fileRef.current?.click()} disabled={busy}>
           {busy ? 'Importing…' : 'Import audio…'}
@@ -167,7 +168,7 @@ export function Waveform({ sample }: { sample: Sample }) {
     ctx.fillRect(0, 0, w, h);
     const pcm = decodeBrr(built.brr);
     if (built.loopBlock >= 0) {
-      ctx.fillStyle = '#1f2d26';
+      ctx.fillStyle = palette.successSoft;
       const x = ((built.loopBlock * 16) / pcm.length) * w;
       ctx.fillRect(x, 0, w - x, h);
     }

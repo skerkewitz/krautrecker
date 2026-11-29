@@ -25,8 +25,8 @@ import {
 } from './sceneEdit';
 import { MuteSolo, useSilent } from './MuteSolo';
 import { store, useStore } from './store';
+import { LinkMark, NumberInput, Section, Tag, TrackChip, ValueField } from './kit';
 import { trackColor } from './theme';
-import { NumberInput } from './widgets';
 
 /**
  * The scene grid, after NI Maschine's: tracks down, scenes across, one clip per cell. A cell shows
@@ -122,7 +122,7 @@ function SceneHeader(props: { scene: Scene; index: number; current: boolean; pla
       <button className="sg-scene-select" title="Select this scene; double-click opens it in the tracker" onClick={() => selectSlot(scene.id)} onDoubleClick={() => openInTracker(scene.id)}>
         <span className="sg-scene-top">
           <span className="sg-num">{hex(index, 2)}</span>
-          {loop && <span className="sg-badge loop" title="The song loops back to this scene">LOOP</span>}
+          {loop && <Tag tone="success" title="The song loops back to this scene">LOOP</Tag>}
         </span>
         <span className="sg-scene-name">{scene.name || '(unnamed)'}</span>
         <span className="sg-dim">
@@ -151,7 +151,7 @@ function TrackLabel({ project, track, index, current }: { project: Project; trac
   return (
     <div className={`sg-track${current ? ' current' : ''}${silent ? ' silent' : ''}`}>
       <button className="sg-track-select" title={`Select track ${index + 1} in the current scene`} onClick={() => selectSlot(store.getState().ui.currentSceneId, index)}>
-        <span className="sg-chip" style={{ background: trackColor(index) }} />
+        <TrackChip index={index} />
         <span className="sg-track-text">
           <span className="sg-track-name">{track.name}</span>
           <span className="sg-dim">{device ? `${device.name !== track.name ? `${device.name}, ` : ''}${device.mode}` : 'no device'}</span>
@@ -223,7 +223,7 @@ function SlotCell(props: { project: Project; scene: Scene; track: Track; index: 
         <>
           <span className="sg-cell-top">
             <span className="sg-cell-name">{clip.name || '(clip)'}</span>
-            {n > 1 && <span className="sg-link">⛓{n}</span>}
+            {n > 1 && <LinkMark count={n} />}
           </span>
           <ClipPreview className="sg-preview" clip={clip} mode={mode} color={color} />
           <span className="sg-cell-foot">
@@ -231,11 +231,11 @@ function SlotCell(props: { project: Project; scene: Scene; track: Track; index: 
               {clip.lines < scene.lines && <span title="Shorter than the scene: it loops">↻ </span>}
               {lengthLabel(clip.lines, linesPerBar)}
             </span>
-            {mods.length > 0 && <span className="sg-badge mod">{mods.join(' ')}</span>}
+            {mods.length > 0 && <Tag title="Mix that differs from the track's own in this scene">{mods.join(' ')}</Tag>}
           </span>
         </>
       )}
-      {!clip && mods.length > 0 && <span className="sg-badge mod">{mods.join(' ')}</span>}
+      {!clip && mods.length > 0 && <Tag title="Mix that differs from the track's own in this scene">{mods.join(' ')}</Tag>}
     </button>
   );
 }
@@ -264,10 +264,13 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
 
   return (
     <aside className="sg-detail" aria-label="Selected cell">
-      <section>
-        <h3>
-          <span className="sg-chip" style={{ background: trackColor(index) }} /> Track {index + 1}
-        </h3>
+      <Section
+        title={
+          <>
+            <TrackChip index={index} size="sm" /> Track {index + 1}
+          </>
+        }
+      >
         <label className="sg-field">
           <span>Name</span>
           <input value={track.name} onChange={(e) => store.update((p) => renameTrack(p, index, e.target.value), `tname:${track.id}`)} />
@@ -283,10 +286,9 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
             ))}
           </select>
         </label>
-      </section>
+      </Section>
 
-      <section>
-        <h3>Scene</h3>
+      <Section title="Scene">
         <label className="sg-field">
           <span>Name</span>
           <input value={scene.name} onChange={(e) => store.update((p) => updateScene(p, scene.id, (s) => ({ ...s, name: e.target.value })), `sname:${scene.id}`)} />
@@ -296,10 +298,9 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
           <NumberInput value={scene.lines} min={1} max={256} onChange={(v) => store.update((p) => setSceneLines(p, scene.id, v), `slines:${scene.id}`)} width={64} />
           <span className="dim">{lengthLabel(scene.lines, linesPerBar)}</span>
         </label>
-      </section>
+      </Section>
 
-      <section>
-        <h3>Clip in this cell</h3>
+      <Section title="Clip in this cell">
         <label className="sg-field">
           <span>Plays</span>
           <select
@@ -357,27 +358,25 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
             <button onClick={() => openInTracker(scene.id, index)}>Open in tracker</button>
           </div>
         )}
-      </section>
+      </Section>
 
-      <section>
-        <h3>Mix in this scene</h3>
+      <Section title="Mix in this scene">
         <div className="sg-mix">
-          <label className={override('volume')} title={`Volume this scene starts the track with. The track's own is ${track.volume}.`}>
-            V <NumberInput value={slot?.volume ?? track.volume} min={0} max={127} onChange={(v) => setMix({ volume: v }, 'vol')} width={52} />
-          </label>
-          <label className={override('pan')} title={`Pan this scene starts the track with. The track's own is ${track.pan}.`}>
-            P <NumberInput value={slot?.pan ?? track.pan} min={-64} max={63} onChange={(v) => setMix({ pan: v }, 'pan')} width={52} />
-          </label>
-          <label className={override('transpose')} title="Transpose in semitones for this scene.">
-            T <NumberInput value={slot?.transpose ?? 0} min={-48} max={48} onChange={(v) => setMix({ transpose: v }, 'tr')} width={48} />
-          </label>
+          <ValueField label="V" highlight={override('volume') !== ''} title={`Volume this scene starts the track with. The track's own is ${track.volume}.`}>
+            <NumberInput value={slot?.volume ?? track.volume} min={0} max={127} onChange={(v) => setMix({ volume: v }, 'vol')} width={52} />
+          </ValueField>
+          <ValueField label="P" highlight={override('pan') !== ''} title={`Pan this scene starts the track with. The track's own is ${track.pan}.`}>
+            <NumberInput value={slot?.pan ?? track.pan} min={-64} max={63} onChange={(v) => setMix({ pan: v }, 'pan')} width={52} />
+          </ValueField>
+          <ValueField label="T" highlight={override('transpose') !== ''} title="Transpose in semitones for this scene.">
+            <NumberInput value={slot?.transpose ?? 0} min={-48} max={48} onChange={(v) => setMix({ transpose: v }, 'tr')} width={48} />
+          </ValueField>
         </div>
         <p className="sg-note dim">Highlighted values differ from the track's own and apply to this scene only.</p>
-      </section>
+      </Section>
 
       {unused.length > 0 && (
-        <section>
-          <h3>Unused clips on this track</h3>
+        <Section title="Unused clips on this track">
           {unused.map((c) => (
             <div key={c.id} className="sg-unused">
               <span>{clipOption(c)}</span>
@@ -386,7 +385,7 @@ function SlotDetail({ project, uses, linesPerBar }: { project: Project; uses: Ma
               </button>
             </div>
           ))}
-        </section>
+        </Section>
       )}
     </aside>
   );
