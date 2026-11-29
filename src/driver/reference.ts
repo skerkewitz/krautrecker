@@ -21,16 +21,18 @@ import { GLOBAL_STREAM, loopsOn, songTick, type DriverSong, type KeyOnOp, type S
 
 export type Write = [register: number, value: number];
 
-/** The writes the driver makes before its first tick: the S-DSP model's starting state. */
-export function initWrites(dirPage: number, esaPage: number): Write[] {
-  return [
-    [Reg.DIR, dirPage],
-    [Reg.ESA, esaPage],
-    ...INIT_TABLE,
-  ];
+/**
+ * The writes PLAY makes before the song's first tick: the S-DSP model's starting state, and KOF with
+ * only the bits of the effect voices the game holds released (none in the tests).
+ */
+export function initWrites(dirPage: number, esaPage: number, effectKof = 0): Write[] {
+  return [[Reg.DIR, dirPage], [Reg.ESA, esaPage], ...INIT_TABLE, [Reg.KOF, effectKof]];
 }
 
-/** The fixed part of the start, also the driver's init table. FLG last: out of reset and mute. */
+/**
+ * The driver's table of starting values, written when it starts and again on PLAY. FLG last: out
+ * of reset and mute.
+ */
 export const INIT_TABLE: Write[] = [
   [Reg.EDL, 0],
   [Reg.EFB, 0],
@@ -42,7 +44,6 @@ export const INIT_TABLE: Write[] = [
   [Reg.NON, 0],
   [Reg.PMON, 0],
   [Reg.EON, 0],
-  [Reg.KOF, 0],
   [Reg.FLG, 0],
 ];
 
@@ -208,8 +209,10 @@ export class ReferenceDriver {
         w(Reg.FLG, this.flg);
         return;
       case 'silence':
-        w(Reg.FLG, this.flg | 0x80);
-        w(Reg.FLG, this.flg);
+        for (const v of songVoices(this.song.effectVoices)) {
+          w((v << 4) | Reg.ADSR1, 0);
+          w((v << 4) | Reg.GAIN, 0);
+        }
         this.non = this.nonOut = 0;
         this.pmon = this.pmonOut = 0;
         w(Reg.NON, 0);
@@ -217,4 +220,9 @@ export class ReferenceDriver {
         return;
     }
   }
+}
+
+/** The voices the song plays on: those not kept for effects, in order. */
+export function songVoices(effectVoices: number): number[] {
+  return [0, 1, 2, 3, 4, 5, 6, 7].filter((v) => !(effectVoices & (1 << v)));
 }

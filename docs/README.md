@@ -23,7 +23,7 @@ about to change:
 | [style-guide.md](style-guide.md) | The island layout, the named colours and the named UI components, and the rules for using them |
 | [spc700-assembler.md](spc700-assembler.md) | The SPC700 assembler the driver is written for: why our own, the opcode table, the syntax, direct page or absolute |
 | [spc700-emulator.md](spc700-emulator.md) | The SPC700 CPU core and the APU around it: the SingleStepTests suite, the memory map and timers, the boot ROM, the DSP registers in front of `SDsp` |
-| [driver.md](driver.md) | The SPC700 sound driver: why it is our own, its two interfaces, the stream-or-sequencer measurement, the song format and ARAM layout, how it is tested, the export zip |
+| [driver.md](driver.md) | The SPC700 sound driver: why it is our own, its two interfaces, the stream-or-sequencer measurement, the port interface, the song format and ARAM layout, how it is tested, the export zip |
 | [checks-and-analysis.md](checks-and-analysis.md) | The compiler's musical and hardware checks; the analysis command |
 | [roadmap.md](roadmap.md) | Known gaps in the prototype and the next steps |
 

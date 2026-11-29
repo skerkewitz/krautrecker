@@ -16,6 +16,8 @@ export class Sequencer {
   private totalTicks = 0;
   private timing: IR['timing'] = { bpm: 125, linesPerBeat: 4, ticksPerLine: 6 };
   private irLoopTick = 0;
+  /** Voices kept for sound effects, which the loop leaves alone. */
+  private reserved = new Set<number>();
   private samplesPerTick = 1;
   private frac = 0;
   private samplesLeft = 0;
@@ -67,6 +69,7 @@ export class Sequencer {
     this.totalTicks = ir.totalTicks;
     this.timing = ir.timing;
     this.irLoopTick = ir.loopTick;
+    this.reserved = new Set(ir.reservedVoices);
     this.samplesPerTick = this.samplesPerTickAt(ir.timing.bpm);
     // Global settings apply right away: while playing, the song's state at the play position
     // (an edit must not reset a tempo change); otherwise the initial state.
@@ -108,6 +111,19 @@ export class Sequencer {
     for (const g of last.values()) this.applyGlobal(g);
   }
 
+  /**
+   * Cuts the song's voices at the loop, as the driver does: GAIN direct 0 takes the envelope to 0
+   * on the next sample, and noise and pitch modulation go off. Unlike `SDsp.silence`, it leaves
+   * the voices kept for sound effects alone, because on the SNES a game's effect may be playing.
+   */
+  private cutSongVoices(): void {
+    for (let v = 0; v < 8; v++) {
+      this.dsp.setNoise(v, false);
+      this.dsp.setPitchMod(v, false);
+      if (!this.reserved.has(v)) this.dsp.setEnvelope(v, { mode: 'gain', gain: 0 });
+    }
+  }
+
   stop(): void {
     this.playing = false;
     for (let v = 0; v < 8; v++) this.dsp.keyOff(v);
@@ -137,7 +153,7 @@ export class Sequencer {
   private fireTick(): void {
     if (this.tick >= this.totalTicks) {
       if (this.loop && this.totalTicks > 0) {
-        this.dsp.silence();
+        this.cutSongVoices();
         this.tick = Math.max(0, Math.min(this.loopStart ?? this.irLoopTick, this.totalTicks - 1));
         this.applyGlobalStateAt(this.tick);
       } else {

@@ -72,8 +72,9 @@ const ACK_TIMEOUT = 100_000;
  * Uploads blocks through the boot ROM as the main CPU would, then makes the SPC700 jump to `entry`.
  * The APU must be fresh from reset or back in the ROM's wait loop. Between two port writes the APU
  * runs until the ROM acknowledges, so the upload takes as many cycles as the handshakes need.
+ * Returns the last value written to port 0, from which the program jumped to counts on.
  */
-export function iplUpload(apu: Apu, blocks: UploadBlock[], entry: number): void {
+export function iplUpload(apu: Apu, blocks: UploadBlock[], entry: number): number {
   const until = (ack: (port0: number) => boolean, what: string) => {
     const limit = apu.cycles + ACK_TIMEOUT;
     while (!ack(apu.readPort(0))) {
@@ -110,4 +111,5 @@ export function iplUpload(apu: Apu, blocks: UploadBlock[], entry: number): void 
     kick = (index + 1) & 0xff || 1;
   }
   command(entry, false);
+  return kick;
 }

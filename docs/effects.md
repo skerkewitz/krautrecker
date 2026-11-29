@@ -41,7 +41,9 @@ at the speed the SNES will ([driver.md](driver.md)).
 SNES track plays an intro once. When playback starts mid-song or jumps back to the loop point, the
 sequencer replays the last global event of each kind before that tick, so tempo, volumes and echo are
 what the song has there. Replaying the events already in the IR keeps a single source for that state,
-where per-line snapshots would duplicate it.
+where per-line snapshots would duplicate it. At the loop it first cuts the song's voices with GAIN
+direct 0, as the sound driver does, and leaves the voices kept for sound effects alone, because on
+the SNES a game's effect may be playing on them ([driver.md](driver.md)).
 
 `W`, `E`, `H` and `Y` change the magnitude of the main and echo volume but keep each side's sign, so a
 phase inversion set in the Hardware view survives a fade. Freezing the echo (`Z00`) stops writes to the

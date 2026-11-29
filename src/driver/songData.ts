@@ -58,9 +58,10 @@ export const SONG_ADDRESS = 0x0800;
 
 /**
  * The header at SONG_ADDRESS: format version, directory page, echo buffer page, timer divisor
- * and periods per tick at the base tempo, then the start of each stream (voices 0-7, global).
+ * and periods per tick at the base tempo, the effect voices (one bit each), then the start of each
+ * stream (voices 0-7, global).
  */
-export const HEADER = { version: 0, dirPage: 1, esaPage: 2, divisor: 3, count: 4, streams: 5, size: 5 + 2 * STREAM_COUNT } as const;
+export const HEADER = { version: 0, dirPage: 1, esaPage: 2, divisor: 3, count: 4, effectVoices: 5, streams: 6, size: 6 + 2 * STREAM_COUNT } as const;
 
 /** A wait byte holds at most this many ticks. */
 const WAIT_MAX = 128;
@@ -204,7 +205,7 @@ export function encodeSong(song: DriverSong): SongData {
   }
   if (address > 0x10000) throw new Error(`The song data needs ${address - SONG_ADDRESS} bytes; ARAM ends at $FFFF`);
 
-  const out: number[] = [SONG_FORMAT_VERSION, 0, 0, song.baseTempo.divisor, song.baseTempo.count];
+  const out: number[] = [SONG_FORMAT_VERSION, 0, 0, song.baseTempo.divisor, song.baseTempo.count, song.effectVoices];
   for (const at of listAt) push16(out, at);
   for (let s = 0; s < STREAM_COUNT; s++) {
     for (const sub of calls[s]) {

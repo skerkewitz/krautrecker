@@ -64,6 +64,57 @@ driver only passes the effects' register writes on. The port interface therefore
    exchange. The boot ROM stays mapped at `$FFC0`–`$FFFF` until CONTROL (`$F1`) bit 7 is cleared,
    which matters if the echo buffer sits at the end of ARAM.
 
+## Port interface 1 keeps superdevkit's write protocol and adds four commands
+
+Version 1 of the port interface ([src/driver/ports.ts](../src/driver/ports.ts)) meets those needs.
+The user settled its four open choices on 2026-11-29: effect key-ons are written at once, the song
+starts on a command, writes outside the effect voices are dropped, and the loader is part of
+version 1.
+
+Every exchange works as superdevkit's forwarding driver expects. The game writes ports 1 to 3, then
+a new value on port 0, the kick; the driver acts and echoes the kick on port 0. Port 1 says what the
+exchange is. A value from $00 to $7F names a DSP register and port 2 holds the value, which is the
+forwarding protocol unchanged. A value from $80 up is a command, with its argument on ports 2 and 3.
+DSP registers end at $7F, so the two cannot be mistaken for each other, and superdevkit's effect code
+keeps working as it is.
+
+The driver lets through only what belongs to the effect voices, the ones the song's header names
+from `reservedSfxVoices`:
+
+- **An effect voice's registers** are written as sent. A song voice's registers and the global ones
+  (FLG, MVOL, EVOL, EFB, EDL, ESA, DIR, the FIR, EON, NON, PMON) are dropped, so a stray write cannot
+  change the song, and superdevkit's old init writes do no harm.
+- **KON** is written at once, with only the effect voices' bits. Two KON writes less than two samples
+  apart can lose the first on the SNES, so the driver waits 64 cycles after every KON write, its own
+  and the game's. The code between two KON writes happens to take at least 88 cycles anyway; the wait
+  makes the gap a guarantee rather than a property of the current code.
+- **KOF** is kept: the driver stores the effect voices' bits and adds them to every KOF write of its
+  own, so the song's key-offs never clear an effect's.
+
+The song never plays on an effect voice, so it expects nothing of one after an effect. At the loop
+point the driver cuts only the song's voices, with GAIN direct 0, and leaves the effect voices alone.
+A soft reset through FLG, which the first driver used, would have cut a playing effect too, so the
+Sequencer now cuts the same way ([effects.md](effects.md)).
+
+The commands:
+
+| Port 1 | Command | Ports 2-3 |
+| --- | --- | --- |
+| $80 | PLAY: read the song header, set the DSP to its starting state, play from tick 0. A song that plays is cut first | – |
+| $81 | STOP: key the song's voices off and stop; effect voices keep playing | – |
+| $82 | ADDRESS: where the next LOAD writes | the address |
+| $83 | LOAD: stop the song, then take the byte count in exchanges of 3 bytes on ports 1-3 | the byte count |
+
+The driver starts idle. It sets the DSP to the model's starting state, then answers $5D on port 1,
+the value superdevkit already waits for, the port interface version on port 2 and the song format
+version on port 3, so a game can refuse a driver it does not know. A game uploads only the driver
+(1246 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
+loader moves three bytes per exchange where the boot ROM moves one, so loading is about three times
+as fast; the test loads a song that way and checks that it then plays as the reference says.
+
+One gap is left for the ARAM split below. DIR comes from the song header, so effects find their
+samples only after the first PLAY, and a game without music needs a song with no notes for now.
+
 ## The driver streams the IR with calls, and plays arps itself
 
 The IR is already at register level, so the first design question was how much the driver computes
@@ -175,8 +226,9 @@ operation does not name its voice, because the stream does, so identical subrout
 across all streams.
 
 When the song ends, the global stream runs what the Sequencer does at its loop point before it
-jumps: FLG's soft reset bit silences every voice, noise and pitch modulation go off, and the tempo,
-echo, main volume and noise clock return to their state just before the loop tick.
+jumps: the song's voices are cut with GAIN direct 0, noise and pitch modulation go off, and the tempo,
+echo, main volume and noise clock return to their state just before the loop tick. The voices kept
+for sound effects are left alone.
 
 Song format version 1 is what this paragraph and the code describe. It will change as music features
 move into the driver, and the version in the song header lets a driver refuse data it cannot play.
@@ -220,17 +272,17 @@ it ends:
 
 | Address | What |
 | --- | --- |
-| $0000-$00B7 | the driver's variables, including each voice's arp |
+| $0000-$00BF | the driver's variables: the song's, including each voice's arp, then the port interface's |
 | $0100-$01FF | the stack |
-| $0200 | the driver, 928 bytes, which must end before $0800 |
+| $0200 | the driver, 1246 bytes, which must end before $0800 |
 | $0800 | the song header and the song data |
 | next page | the sample directory, one entry per sample and per later start block of a PWM pair |
 | after it | the samples |
 | top of ARAM | the echo buffer, sized for the longest delay the song uses |
 
-The driver switches the boot ROM off when it starts its timer, so the echo buffer can take the top
-page. The header gives the directory page, the echo buffer page, the base tempo as a timer divisor and
-periods per tick, and the start of each stream. With this layout the demos leave 26.9 to 32.5 KB of
+The driver switches the boot ROM off when it starts, so the echo buffer can take the top page. The
+header gives the directory page, the echo buffer page, the base tempo as a timer divisor and periods
+per tick, the effect voices, and the start of each stream. With this layout the demos leave 26.9 to 32.5 KB of
 ARAM free. The reserve for sound effects is still open, as the next section says.
 
 ## The release fixes the ARAM layout; the manifest states the song's share
