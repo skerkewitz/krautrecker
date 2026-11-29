@@ -10,6 +10,7 @@ import { DEMOS } from '../model/demos';
 import { Apu, CYCLES_PER_SAMPLE } from '../spc700/apu';
 import { aramImage, type AramImage } from './image';
 import { driverSong, type DriverSong } from './ops';
+import { PortHost } from './ports';
 import { initWrites, ReferenceDriver, type Write } from './reference';
 import { DRIVER_ADDRESS } from './songData';
 
@@ -84,6 +85,9 @@ function expectDriverMakesReferenceWrites({ song, image, ticks }: Case): void {
   const apu = new Apu();
   apu.ram.set(image.ram);
   apu.cpu.pc = DRIVER_ADDRESS;
+  // The driver starts idle and answers ready; PLAY starts the song.
+  const host = new PortHost(apu);
+  host.ready();
   const tickVar = 0x48;
   const driverTick = () => apu.ram[tickVar] | (apu.ram[tickVar + 1] << 8);
   const init = initWrites(image.dirPage, image.esaPage);
@@ -96,6 +100,7 @@ function expectDriverMakesReferenceWrites({ song, image, ticks }: Case): void {
     if (address === 0xf1 && value & 1 && timerOn < 0) timerOn = apu.cycles;
     write(address, value);
   };
+  host.play();
   while (driverTick() < ticks && !apu.cpu.halted) apu.runUntil(apu.cycles + 100_000);
 
   expect(log.filter((e) => e.tick === -1).map((e) => e.write)).toEqual(init);

@@ -9,8 +9,9 @@ import { tickTimer } from '../dsp/timer';
  * song data (songData.ts) and the driver all read the same numbers.
  *
  * Playback follows the Sequencer: on each tick the global stream runs first, then voices 0 to 7.
- * When the song ends, it silences every voice, brings the global state back to what it was just
- * before the loop tick, and continues there. `loopRestore` holds the operations for that.
+ * When the song ends, it cuts the song's voices, brings the global state back to what it was just
+ * before the loop tick, and continues there. `loopRestore` holds the operations for that. The voices
+ * kept for sound effects are never touched.
  */
 
 export type StreamOp =
@@ -27,7 +28,7 @@ export type StreamOp =
   | { op: 'mainVolume'; volL: number; volR: number }
   | { op: 'noiseClock'; clock: number }
   | { op: 'echoWrite'; on: boolean }
-  /** Every voice off at once (FLG soft reset), noise and pitch modulation off. */
+  /** The song's voices cut at once (GAIN direct 0), noise and pitch modulation off. */
   | { op: 'silence' }
   /**
    * Plays `count` key-ons on this voice, one every `rate` ticks, cycling through `steps`; the first
@@ -62,6 +63,8 @@ export interface DriverSong {
   directory: { slot: number; startBlock: number }[];
   /** The longest echo delay the song uses, which sizes the echo buffer. */
   maxEchoDelay: number;
+  /** One bit per voice kept for sound effects; the song plays on the others. */
+  effectVoices: number;
 }
 
 const env = (e: DspEnvelope): DspEnvelope =>
@@ -104,7 +107,7 @@ function echoParams(p: EchoParams): EchoParams {
   };
 }
 
-export function driverSong(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'loopTick' | 'totalTicks' | 'timing' | 'sampleSlots'>): DriverSong {
+export function driverSong(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'loopTick' | 'totalTicks' | 'timing' | 'sampleSlots' | 'reservedVoices'>): DriverSong {
   // One directory entry per sample slot, then one per later start block a key-on uses.
   const directory = ir.sampleSlots.map((_, slot) => ({ slot, startBlock: 0 }));
   const srcnOf = new Map<string, number>();
@@ -181,7 +184,8 @@ export function driverSong(ir: Pick<IR, 'voices' | 'global' | 'lines' | 'loopTic
   let maxEchoDelay = 0;
   for (const g of ir.global) if (g.type === 'echo') maxEchoDelay = Math.max(maxEchoDelay, g.params.delay & 15);
 
-  return { totalTicks: ir.totalTicks, loopTick: ir.loopTick, orderStarts, streams, baseTempo, loopRestore, directory, maxEchoDelay };
+  const effectVoices = ir.reservedVoices.reduce((m, v) => m | (1 << v), 0) & 0xff;
+  return { totalTicks: ir.totalTicks, loopTick: ir.loopTick, orderStarts, streams, baseTempo, loopRestore, directory, maxEchoDelay, effectVoices };
 }
 
 /**
