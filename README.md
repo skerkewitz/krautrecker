@@ -52,8 +52,10 @@ git push origin main v0.3.0
 
 The repository needs two settings once: Settings → Pages → Source set to **GitHub Actions**, and in
 Settings → Environments → `github-pages` a deployment rule that allows tags matching `v*`, because
-the environment accepts only the default branch until told otherwise. "Run workflow" on the release
-workflow redeploys by hand.
+the environment accepts only the default branch until told otherwise. To redeploy a release by hand,
+run the release workflow on its tag: pick the tag under "Use workflow from", or run
+`gh workflow run pages.yml --ref v0.3.0`. Run on a branch, it builds but the environment rejects the
+deploy, so only tagged releases are ever published.
 
 ## Using it
 

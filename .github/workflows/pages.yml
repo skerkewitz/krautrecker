@@ -5,7 +5,8 @@ name: Release to GitHub Pages
 on:
   push:
     tags: ['v*']
-  # Redeploys by hand, for example after switching Pages on; it skips the tag check.
+  # Redeploys a release by hand, for example after switching Pages on. Run it on the release's tag:
+  # the github-pages environment only accepts tags, so a run on a branch builds but cannot deploy.
   workflow_dispatch:
 
 permissions:
