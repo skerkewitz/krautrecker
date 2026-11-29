@@ -2,6 +2,7 @@ import type { DspEnvelope } from '../dsp/sdsp';
 import { COUNTER_RATES, DSP_RATE } from '../dsp/tables';
 import type { Device, Release, Tremolo, Vibrato, Zone } from '../model/types';
 import { toDspEnvelope } from './instrument';
+import type { TempoMap } from './tempoMap';
 import type { SourceRef, VoiceEvent } from './ir';
 
 /**
@@ -106,9 +107,9 @@ export function releaseGain(release: Release): number {
  * is how SNES drivers get releases longer than the fixed 8 ms of key-off. The time assumes the
  * worst case, level 0x7FF at note-off, plus one sample for tick rounding.
  */
-export function releaseEvents(release: Release, tick: number, source: SourceRef, samplesPerTick: number): VoiceEvent[] {
+export function releaseEvents(release: Release, tick: number, source: SourceRef, tempo: TempoMap): VoiceEvent[] {
   if (release.mode === 'hardware') return [{ tick, type: 'keyOff', source }];
-  const ticks = Math.max(1, Math.ceil((releaseSamples(release) + 1) / samplesPerTick));
+  const ticks = Math.max(1, tempo.ticksSpanning(tick, releaseSamples(release) + 1));
   return [
     { tick, type: 'setEnvelope', envelope: { mode: 'gain', gain: releaseGain(release) }, release: true, source },
     // A driver times this key-off itself, so it does not count as song data.

@@ -7,6 +7,7 @@ import { NOTE_CUT, NOTE_OFF } from '../model/types';
 import { sourceRef, type LogicalNote, type SongScene } from './expand';
 import { pitchFor, playLengthSamples, selectZone, zoneRoot } from './instrument';
 import type { Diagnostic, SourceRef } from './ir';
+import type { TempoMap } from './tempoMap';
 
 /**
  * Checks that read the compiled song as a whole and point at sound problems the hardware rules
@@ -32,7 +33,7 @@ export interface CheckInput {
   built: Map<string, BuiltSample>;
   notes: LogicalNote[];
   tpl: number;
-  samplesPerTick: number;
+  tempo: TempoMap;
 }
 
 export function runChecks(input: CheckInput, out: Diagnostic[]): void {
@@ -276,7 +277,7 @@ function scoreNote(
   let end = Infinity;
   if (b.loopBlock < 0) {
     const { pitch } = pitchFor(n.note, zoneRoot(zone, samples), sample.fineTune + n.device.fineTune, b);
-    const ticks = playLengthSamples(b, pitch) / input.samplesPerTick;
+    const ticks = input.tempo.ticksSpanning(start * input.tpl, playLengthSamples(b, pitch));
     end = start + Math.max(1, Math.ceil(ticks / input.tpl));
   }
   const octaves = n.device.mode === 'arp' ? clamp(Math.round(n.device.arp.octaves), 1, 4) : 1;

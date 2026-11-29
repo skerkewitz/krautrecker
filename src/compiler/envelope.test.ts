@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOTE_CUT, NOTE_OFF, type Release } from '../model/types';
+import { NOTE_CUT, NOTE_OFF, type Cell, type Release } from '../model/types';
 import { compileSong } from './compile';
 import { describeGain, releaseSamples, vibratoOffset } from './envelope';
 import { device, fixture } from './fixtures';
@@ -17,6 +17,14 @@ describe('release modes', () => {
   it("'hardware' keys off at the note-off, exactly as before", () => {
     const ir = compileSong(fixture([{ device: device('p', 'poly'), cells: [[0, 0, { note: 60 }], [4, 0, { note: NOTE_OFF }]] }]));
     expect(types(ir.voices[0])).toEqual(['keyOn@0', 'keyOff@24']);
+  });
+
+  it('times the key-off at the tempo the release plays at, not the base tempo', () => {
+    // F at line 2 doubles the tempo to 250 BPM: 320 samples per tick, so 16681 samples take 53 ticks.
+    const cells: [number, number, Cell][] = [[0, 0, { note: 60 }], [2, 0, { fx: [{ type: 'tempo', value: 250 }] }], [4, 0, { note: NOTE_OFF }]];
+    const ir = compileSong(fixture([{ device: device('p', 'poly', { release: EXP20 }), cells }]));
+    expect(types(ir.voices[0])).toEqual(['keyOn@0', 'setEnvelope@24', `keyOff@${24 + Math.ceil((releaseSamples(EXP20) + 1) / 320)}`]);
+    expect(Math.ceil((releaseSamples(EXP20) + 1) / 320)).toBe(53);
   });
 
   it("'exp' switches to GAIN exponential decrease and keys off once the envelope is at zero", () => {

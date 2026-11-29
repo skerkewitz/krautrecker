@@ -18,6 +18,16 @@ for everything that wants a hardware voice, with the events it will send. Mono, 
 drum behaviour, effects and vibrato all live here. **Stage 3** assigns the logical notes to the eight
 hardware voices.
 
+Lengths that the hardware measures in samples become ticks through a *tempo map*
+(`src/compiler/tempoMap.ts`): the end of a one-shot sample, the key-off after a GAIN release, the
+8 ms of a hardware key-off and the PWM sweep's travel per tick. Each length is counted in the ticks
+it actually spans, at the tempo of each tick, so a note that rings across an `F` effect ends where it
+really falls silent. The map is built before stage 2 from the tempo effects alone, which is possible
+because tempo depends on nothing but the cells: `F` has no effect memory and acts whether or not a
+note sounds. A test requires the map's tempo changes to equal the ones the full resolution of global
+effects puts into the IR. Live play uses the base tempo throughout, because it does not follow the
+song's tempo changes.
+
 Stages 2 and 3 run over the whole song rather than per scene, because a note can ring across a
 scene boundary and voice ownership carries over from one scene to the next. Caching their output
 per scene would give wrong results at every boundary. Both stages are linear in the number of ticks,

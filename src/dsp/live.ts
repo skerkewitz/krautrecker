@@ -4,6 +4,7 @@ import { ChipVoices, markPitchModPairs, pitchModRank } from '../compiler/chip';
 import { TrackProcessor, type ExpandContext, type LogicalNote, type SceneTrack, type SongScene } from '../compiler/expand';
 import { selectZone } from '../compiler/instrument';
 import { VOICE_COUNT } from '../compiler/ir';
+import { steadyTempo } from '../compiler/tempoMap';
 import { newScene, newTrack, TRACK_DEFAULTS } from '../model/defaults';
 import { NOTE_OFF, type Cell, type Device, type DeviceMode, type EchoSettings, type Project, type Sample, type Timing } from '../model/types';
 import type { SDsp } from './sdsp';
@@ -67,7 +68,7 @@ export class LivePlayer {
   private ctx: ExpandContext | null = null;
   private tracks = new Map<string, LiveTrack>();
   private nextTrack = 0;
-  private alloc = new VoiceAllocator(ALL_VOICES, 1);
+  private alloc = new VoiceAllocator(ALL_VOICES, () => 1);
   private releaseTicks = 1;
   /** NON/PMON bits of the live DSP's voices; they outlive the allocator, as the registers do. */
   private chip = new ChipVoices(
@@ -98,7 +99,7 @@ export class LivePlayer {
     }
     const fields = {
       tpl,
-      samplesPerTick: this.samplesPerTick,
+      tempo: steadyTempo(this.samplesPerTick),
       devices: new Map(s.devices.map((d) => [d.id, d])),
       samples: new Map(s.samples.map((x) => [x.sample.id, x.sample])),
       built,
@@ -112,7 +113,7 @@ export class LivePlayer {
     if (releaseTicks !== this.releaseTicks) {
       this.allNotesOff();
       this.releaseTicks = releaseTicks;
-      this.alloc = new VoiceAllocator(ALL_VOICES, releaseTicks);
+      this.alloc = new VoiceAllocator(ALL_VOICES, () => releaseTicks);
     }
     // Edited devices apply to held notes; a changed mode or deleted device ends them.
     for (const lt of [...this.tracks.values()]) {
