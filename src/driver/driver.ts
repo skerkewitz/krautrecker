@@ -18,6 +18,9 @@ import { DRIVER_ADDRESS, HEADER, OPERATIONS, SONG_ADDRESS, SONG_FORMAT_VERSION }
 const hex = (v: number) => '$' + v.toString(16).toUpperCase();
 const bytes = (list: number[]) => list.map(hex).join(', ');
 
+/** Periods of 32 ms the driver waits for EDL 0 to take effect, at its start and on LOAD: 256 ms. */
+export const ECHO_SETTLE_PERIODS = 8;
+
 export const DRIVER_SOURCE = `
 DSPADDR = $F2
 DSPDATA = $F3
@@ -27,7 +30,9 @@ PORT1   = $F5
 PORT2   = $F6
 PORT3   = $F7
 T0DIV   = $FA
+T1DIV   = $FB
 T0OUT   = $FD
+T1OUT   = $FE
 SONG    = ${hex(SONG_ADDRESS)}
 
 ptr     = $00               ; stream pointers, voices 0-7 then global
@@ -84,6 +89,7 @@ start:  MOV X, #$EF
         MOV DSPDATA, #${hex(FLG_START)}  ; echo writes off: ESA is not set yet
         MOV DSPADDR, #${hex(Reg.KOF)}
         MOV DSPDATA, #0
+        CALL settleEcho
         ; Ready. Port 0 holds the game's last kick; the next exchange changes it.
         MOV A, PORT0
         MOV kick, A
@@ -271,6 +277,7 @@ load:   CALL stopSong
         MOV DSPADDR, #${hex(Reg.FLG)}
         MOV A, flg
         MOV DSPDATA, A
+        CALL settleEcho
         MOV A, PORT2
         MOV loadLeft, A
         MOV A, PORT3
@@ -291,6 +298,27 @@ load:   CALL stopSong
         CALL store
         BRA @next
 @done:  RET
+
+; Sets EDL to 0 and waits until the S-DSP has taken it, with echo writes off and no song playing.
+; The chip takes a new EDL only when its buffer position wraps, so the old length, up to 240 ms at
+; EDL 15, holds until then; PLAY would otherwise turn echo writes on over a buffer that long and
+; overrun the new song's. Timer 1, 8 periods of 32 ms: 256 ms.
+settleEcho: MOV DSPADDR, #${hex(Reg.EDL)}
+        MOV DSPDATA, #0
+        MOV T1DIV, #0       ; 256 steps of 8 kHz
+        MOV CONTROL, #$02   ; timer 1 from zero; timer 0 off, no song plays
+        MOV X, #${hex(ECHO_SETTLE_PERIODS)}
+@wait:  MOV A, T1OUT
+        BEQ @wait
+        MOV tmp, A
+        MOV A, X
+        SETC
+        SBC A, tmp
+        MOV X, A
+        BEQ @done
+        BPL @wait
+@done:  MOV CONTROL, #$00
+        RET
 
 ; Stores A at the loader's address, if the count has bytes left.
 store:  MOV tmp, A

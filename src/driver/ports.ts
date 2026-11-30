@@ -37,8 +37,11 @@ export const Command = {
   load: 0x83,
 } as const;
 
-/** CPU cycles the host waits for an answer before it gives up. */
-const ANSWER_TIMEOUT = 200_000;
+/**
+ * CPU cycles the host waits for an answer before it gives up, about 390 ms: the start and LOAD wait
+ * 256 ms for the echo to settle before they answer.
+ */
+const ANSWER_TIMEOUT = 400_000;
 
 /**
  * The game's side of the port interface, for tests and as a reference for a game's own code: each

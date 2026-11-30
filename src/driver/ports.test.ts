@@ -260,6 +260,43 @@ describe('the loader', () => {
     expect(log).toEqual(want);
   });
 
+  it('waits out the longest echo buffer after EDL 0, at its start and before it loads', () => {
+    // The S-DSP takes a new EDL only when its buffer position wraps: up to 240 ms at EDL 15.
+    const LONGEST_ECHO = (240 * 1_024_000) / 1000;
+    const { image } = tinySong();
+    const apu = new Apu();
+    apu.ram.set(image.ram);
+    apu.cpu.pc = DRIVER_ADDRESS;
+    let lastEdl = Number.NEGATIVE_INFINITY;
+    let echoWrites = false;
+    apu.onDspWrite = (r, v) => {
+      if (r === Reg.EDL && v === 0) lastEdl = apu.cycles;
+      if (r === Reg.FLG) echoWrites = (v & 0x20) === 0;
+    };
+    // The waits end with the ready answer, and with the first byte the loader stores.
+    const at = image.layout.samples[1];
+    const waits: { what: string; after: number; echoWrites: boolean }[] = [];
+    const write = apu.write.bind(apu);
+    apu.write = (a, v) => {
+      if ((a === 0xf5 && v === READY) || (a === at && v === 1)) {
+        waits.push({ what: a === at ? 'load' : 'ready', after: apu.cycles - lastEdl, echoWrites });
+      }
+      write(a, v);
+    };
+    const host = new PortHost(apu);
+    host.ready();
+    host.play();
+    // A delay after PLAY's own EDL 0, as a song's echo operation sets one: LOAD must write EDL 0
+    // again and wait that out.
+    apu.dspRegisters.write(Reg.EDL, 15);
+    host.load(at, Uint8Array.of(1, 2, 3));
+    expect(waits.map((w) => w.what)).toEqual(['ready', 'load']);
+    for (const w of waits) {
+      expect(w.after).toBeGreaterThanOrEqual(LONGEST_ECHO);
+      expect(w.echoWrites).toBe(false);
+    }
+  });
+
   it('turns the echo off before it loads, and PLAY turns it on again', () => {
     // What it loads may reach into the last song's echo buffer.
     const { apu, host, log, runTicks, image } = running();
