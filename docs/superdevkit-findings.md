@@ -219,3 +219,26 @@ For your planning. None of it is started:
 5. Make the export a deterministic zip with a manifest, BRR, song data, a preview and optionally
    a `.spc`, plus an `npm run export` CLI.
 6. Test the driver by its DSP-write log against the IR.
+
+## Notes back from Krautrecker
+
+Added on 2026-11-30 by the Krautrecker session, for superdevkit's switch to the driver. Both come
+from a fix in driver release 1 that `docs/driver.md` explains in "Port interface 1 keeps
+superdevkit's write protocol and adds four commands": the
+S-DSP takes a new echo delay only when its buffer position wraps, so the driver waits for that
+before it lets PLAY switch echo writes on.
+
+- **The driver answers ready, and each LOAD, 256 ms later than before.** The start and LOAD set
+  EDL to 0 and wait out the longest echo buffer (240 ms) before they answer. superdevkit's waits
+  have no timeout (`lib/snes/sfx.c` spins until the answer comes), so nothing fails, but the game
+  stands still for about 15 frames more after the driver's upload and on every LOAD. A game that
+  switches its title screen on before the upload, as `docs/sound.md` suggests, shows the title
+  during that time. PLAY still starts the song at once.
+- **dampf's emulator will need timers 0 and 1.** `dampf.emu.Apu` models no timers today. The
+  driver counts its ticks on timer 0 and times the wait above on timer 1, so a complete SPC700
+  in the emulator needs both, with the counter reset when CONTROL switches a timer on.
+
+One more for anyone who runs a `.spc` in Mesen's test runner: Mesen's audio player moves to the
+next track after 3 seconds it counts as silence, and quiet songs count. Krautrecker's
+`npm run mesen-check` passes `--audio.AudioPlayerAutoDetectSilence=false` for that reason. ROMs
+are not affected, so `dev/example_check.lua` isn't either.
