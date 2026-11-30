@@ -259,8 +259,18 @@ play:   MOV A, playing
 
 ; The loader: the byte count on ports 2-3, then each exchange brings 3 bytes on ports 1-3 (the
 ; last one fewer), to the address the ADDRESS command set. The song stops first, because the loader
-; plays no ticks.
+; plays no ticks, and echo writes stay off until the next PLAY.
 load:   CALL stopSong
+        ; The echo unit would write over what the loader brings, if that reaches into the last song's
+        ; echo buffer. Echo volume first, so effects that still sound don't repeat the frozen buffer.
+        MOV DSPADDR, #${hex(Reg.EVOLL)}
+        MOV DSPDATA, #0
+        MOV DSPADDR, #${hex(Reg.EVOLR)}
+        MOV DSPDATA, #0
+        OR flg, #$20
+        MOV DSPADDR, #${hex(Reg.FLG)}
+        MOV A, flg
+        MOV DSPDATA, A
         MOV A, PORT2
         MOV loadLeft, A
         MOV A, PORT3
