@@ -15,10 +15,16 @@ These are open on purpose, so that the prototype stays small:
 - Autosave to IndexedDB has no automated test, because Node has no IndexedDB. The file round trip that
   autosave uses is tested.
 - The BRR encoder runs on the main thread too. A 10-second sample takes a noticeable moment to import.
-- PWM is checked against the S-DSP model only. Two hardware questions stay open until Milestone 2 has a
-  driver and a test SPC can run on a real SNES: whether one KON write starts both voices' envelopes on
-  the same sample, and whether the DC offset that moves with the width stays inaudible behind the
-  console's AC-coupled output, also with echo.
+- The sound driver has run only on emulators: Krautrecker's own and Mesen, which agree write for write
+  on every demo ([driver.md](driver.md)). Nobody has played an exported `.spc` or a game's upload on a
+  real SNES yet, so behaviour the emulators share but the chip doesn't would go unnoticed.
+- PWM is checked against the S-DSP model only. Two hardware questions stay open until a test SPC runs
+  on a real SNES: whether one KON write starts both voices' envelopes on the same sample, and whether
+  the DC offset that moves with the width stays inaudible behind the console's AC-coupled output, also
+  with echo.
+- Sound effects need a song. The driver takes the sample directory page (DIR) from the song header, so
+  effects find their samples only after the first PLAY, and a game without music has to load and play
+  a song with no notes.
 - Pitch slides, vibrato and tremolo freeze when a note is released, because the note leaves stage 2's
   active list at note-off.
 - Live play runs at the base tempo with the Hardware view's echo settings; it does not follow tempo or
