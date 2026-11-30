@@ -259,4 +259,23 @@ describe('the loader', () => {
     while ((apu.ram[0x48] | (apu.ram[0x49] << 8)) < 30) apu.runUntil(apu.cycles + 1000);
     expect(log).toEqual(want);
   });
+
+  it('turns the echo off before it loads, and PLAY turns it on again', () => {
+    // What it loads may reach into the last song's echo buffer.
+    const { apu, host, log, runTicks, image } = running();
+    host.play();
+    runTicks(2);
+    log.length = 0;
+    const at = image.layout.samples[1];
+    host.load(at, Uint8Array.of(1, 2, 3, 4));
+    const writes = log.map((e) => e.write);
+    expect(writes.filter((w) => w[0] === Reg.EVOLL || w[0] === Reg.EVOLR || w[0] === Reg.FLG)).toEqual([
+      [Reg.EVOLL, 0],
+      [Reg.EVOLR, 0],
+      [Reg.FLG, 0x20],
+    ]);
+    expect([...apu.ram.subarray(at, at + 4)]).toEqual([1, 2, 3, 4]);
+    host.play();
+    expect(apu.dspRegisters.read(Reg.FLG)).toBe(0);
+  });
 });

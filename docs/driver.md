@@ -103,7 +103,7 @@ The commands:
 | $80 | PLAY: read the song header, set the DSP to its starting state, play from tick 0. A song that plays is cut first | – |
 | $81 | STOP: key the song's voices off and stop; effect voices keep playing | – |
 | $82 | ADDRESS: where the next LOAD writes | the address |
-| $83 | LOAD: stop the song, then take the byte count in exchanges of 3 bytes on ports 1-3 | the byte count |
+| $83 | LOAD: stop the song, turn the echo off, then take the byte count in exchanges of 3 bytes on ports 1-3 | the byte count |
 
 The driver starts idle. It sets the DSP to the model's starting state, but with echo writes off
 (FLG $20), because ESA points anywhere until PLAY sets it from the song header: on the SNES the echo
@@ -111,9 +111,15 @@ unit would write four bytes per sample into whatever page that is, the driver's 
 PLAY switches echo writes on once ESA is set. The driver then answers $5D on port 1,
 the value superdevkit already waits for, the port interface version on port 2 and the song format
 version on port 3, so a game can refuse a driver it does not know. A game uploads only the driver
-(1262 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
+(1284 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
 loader moves three bytes per exchange where the boot ROM moves one, so loading is about three times
 as fast; the test loads a song that way and checks that it then plays as the reference says.
+
+LOAD turns the echo off for the same reason as the start: what it loads may reach into the last
+song's echo buffer, which the echo unit would keep writing over. It sets the echo volume to 0 first,
+because the unit goes on reading the frozen buffer, and an effect that still sounds would repeat the
+old song's last echo for the whole load. Effects play dry from LOAD until the next PLAY sets the new
+song's echo.
 
 One gap is left for the ARAM split below. DIR comes from the song header, so effects find their
 samples only after the first PLAY, and a game without music needs a song with no notes for now.
@@ -275,7 +281,7 @@ it ends:
 | --- | --- |
 | $0000-$00BF | the driver's variables: the song's, including each voice's arp, then the port interface's |
 | $0100-$01FF | the stack |
-| $0200 | the driver, 1262 bytes, which must end before $0800 |
+| $0200 | the driver, 1284 bytes, which must end before $0800 |
 | $0800 | the song header and the song data |
 | next page | the sample directory: 64 entries, the song's first (one per sample and per later start block of a PWM pair), then the effects' |
 | after it | the song's samples |
