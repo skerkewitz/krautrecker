@@ -170,6 +170,10 @@ clipboard, so Ctrl+C in the editor gives you text you can paste anywhere, and Ct
 driver, the song in its format, the samples, a manifest, a WAV preview and a `.spc`. **Export for
 SNES** in the menu downloads the same zip. [docs/driver.md](docs/driver.md) describes its contents.
 
+`npm run mesen-check -- <Mesen.exe> [project.json | demo:id ...]` plays each song's `.spc` in the
+emulator Mesen and in Krautrecker's own, and reports the first DSP write where they differ. Without
+songs it checks every demo ([docs/driver.md](docs/driver.md)).
+
 For work on the SPC700 core, `npm run spc700-tests -- <dir> --download` fetches the SingleStepTests
 suite into a directory and runs all 256,000 cases ([docs/spc700-emulator.md](docs/spc700-emulator.md)).
 

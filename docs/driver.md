@@ -366,10 +366,32 @@ millisecond after the tick in the median, under 4 ms in 99 ticks of 100, and at 
 start of an order entry, where every stream calls its next subroutine and most voices key on. One
 KON write keys all of a tick's voices together, so a chord never flams; the notes of a busy tick just
 come a few milliseconds late together. If that ever matters, the driver's inner loop can be made
-faster by inlining its register writes. Mesen, which plays `.spc` files headless, can serve
-as an outside reference once there is an export. superdevkit will need an SPC700 emulator too, so a
-shared set of test logs (a song and its expected DSP writes per tick) could check all of them.
+faster by inlining its register writes. superdevkit will need an SPC700 emulator too, so a shared set
+of test logs (a song and its expected DSP writes per tick) could check all of them.
 
 The SPC700 core passes the [SingleStepTests SPC700 suite](https://github.com/SingleStepTests/spc700)
 on every opcode, and the driver is written for Krautrecker's own SPC700 assembler
 ([spc700-assembler.md](spc700-assembler.md)), which keeps the toolchain at Node.
+
+## Mesen checks the driver write for write
+
+Both halves of the driver test run on Krautrecker's own SPC700 and DSP model, so a mistake shared by
+the driver and the emulator would pass them. `npm run mesen-check -- <Mesen.exe> [song ...]` closes
+that gap with [Mesen](https://www.mesen.ca/), an emulator written by someone else. It exports each
+song's `.spc`, plays it in Mesen headless with a Lua script that logs every DSP write with the
+driver tick it belongs to, plays the same `.spc` on Krautrecker's APU, and reports the first write
+where the two logs differ. It runs to 40 ticks past the song's end, so the loop back is covered.
+Without songs it checks every demo, in about a minute.
+
+All four demos give the same writes in both: from 9,663 writes in 2,728 ticks (Autobahn) to 36,038
+in 3,112 (Kernal Panic). A deliberately changed write fails the check at that write.
+
+The tool starts Mesen with three settings of its own, whatever the user has set. Mesen's audio
+player moves to the next track after 3 seconds it counts as silence, or at a fixed track length,
+and either ends the run early. The soft pads that open Datasette Dreams count as silence to it,
+although its DSP plays them, so the song appeared to break off after 3.2 s until silence detection
+was switched off. The third setting lets the Lua script write its log to a file. If Mesen still
+stops before the last tick, the check fails and says so.
+
+Mesen is not part of the build, and `npm test` does not run the check: it needs a Mesen binary and takes
+a minute. Run it after a change to the driver, the APU or the export.
