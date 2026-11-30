@@ -15,6 +15,7 @@
     "pattern": "tsx tools/pattern.ts",
     "size": "tsx tools/size.ts",
     "export": "tsx tools/export.ts",
+    "mesen-check": "tsx tools/mesen-check.ts",
     "spc700-tests": "tsx tools/spc700-tests.ts"
   },
   "dependencies": {
