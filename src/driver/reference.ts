@@ -26,13 +26,18 @@ export type Write = [register: number, value: number];
  * only the bits of the effect voices the game holds released (none in the tests).
  */
 export function initWrites(dirPage: number, esaPage: number, effectKof = 0): Write[] {
-  return [[Reg.DIR, dirPage], [Reg.ESA, esaPage], ...INIT_TABLE, [Reg.KOF, effectKof]];
+  return [[Reg.DIR, dirPage], [Reg.ESA, esaPage], ...INIT_TABLE, [Reg.FLG, FLG_PLAY], [Reg.KOF, effectKof]];
 }
 
 /**
- * The driver's table of starting values, written when it starts and again on PLAY. FLG last: out
- * of reset and mute.
+ * FLG after the table: out of reset and mute in both cases. Echo writes stay off from the start until
+ * PLAY has set ESA, because until then the echo buffer would be wherever ESA happens to point, on
+ * hardware anywhere in ARAM, the driver included.
  */
+export const FLG_START = 0x20;
+export const FLG_PLAY = 0;
+
+/** The driver's table of starting values, written when it starts and again on PLAY, each time followed by FLG. */
 export const INIT_TABLE: Write[] = [
   [Reg.EDL, 0],
   [Reg.EFB, 0],
@@ -44,7 +49,6 @@ export const INIT_TABLE: Write[] = [
   [Reg.NON, 0],
   [Reg.PMON, 0],
   [Reg.EON, 0],
-  [Reg.FLG, 0],
 ];
 
 /** The echo registers in the order the echo operation writes them. */

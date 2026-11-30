@@ -105,10 +105,13 @@ The commands:
 | $82 | ADDRESS: where the next LOAD writes | the address |
 | $83 | LOAD: stop the song, then take the byte count in exchanges of 3 bytes on ports 1-3 | the byte count |
 
-The driver starts idle. It sets the DSP to the model's starting state, then answers $5D on port 1,
+The driver starts idle. It sets the DSP to the model's starting state, but with echo writes off
+(FLG $20), because ESA points anywhere until PLAY sets it from the song header: on the SNES the echo
+unit would write four bytes per sample into whatever page that is, the driver's own code included.
+PLAY switches echo writes on once ESA is set. The driver then answers $5D on port 1,
 the value superdevkit already waits for, the port interface version on port 2 and the song format
 version on port 3, so a game can refuse a driver it does not know. A game uploads only the driver
-(1252 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
+(1262 bytes) through the boot ROM, loads the song data and samples with LOAD, and sends PLAY. The
 loader moves three bytes per exchange where the boot ROM moves one, so loading is about three times
 as fast; the test loads a song that way and checks that it then plays as the reference says.
 
@@ -272,7 +275,7 @@ it ends:
 | --- | --- |
 | $0000-$00BF | the driver's variables: the song's, including each voice's arp, then the port interface's |
 | $0100-$01FF | the stack |
-| $0200 | the driver, 1252 bytes, which must end before $0800 |
+| $0200 | the driver, 1262 bytes, which must end before $0800 |
 | $0800 | the song header and the song data |
 | next page | the sample directory: 64 entries, the song's first (one per sample and per later start block of a PWM pair), then the effects' |
 | after it | the song's samples |
