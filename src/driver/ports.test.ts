@@ -77,8 +77,30 @@ describe('the port interface', () => {
     const { apu, versions } = running();
     expect(apu.readPort(1)).toBe(READY);
     expect(versions).toEqual({ portInterface: PORT_INTERFACE_VERSION, songFormat: SONG_FORMAT_VERSION });
-    expect(apu.dspRegisters.read(Reg.FLG)).toBe(0);
+    expect(apu.dspRegisters.read(Reg.FLG)).toBe(0x20); // echo writes off until PLAY
     expect(apu.dsp.mute).toBe(false);
+  });
+
+  it('keeps echo writes off from its start until PLAY has set ESA', () => {
+    // Until then ESA points anywhere, on hardware into the driver itself. The model keeps its echo
+    // buffer to itself, so the test watches FLG's echo-write bit instead of ARAM.
+    const { image } = tinySong();
+    const apu = new Apu();
+    apu.ram.set(image.ram);
+    apu.cpu.pc = DRIVER_ADDRESS;
+    const log: Write[] = [];
+    apu.onDspWrite = (r, v) => log.push([r, v]);
+    const host = new PortHost(apu);
+    host.ready();
+    for (let i = 0; i < 100; i++) host.dsp(0x6f, 0);
+    const beforePlay = log.length;
+    host.play();
+    const flgBefore = writesTo(log.slice(0, beforePlay).map((write) => ({ write })), Reg.FLG);
+    expect(flgBefore.length).toBeGreaterThan(0);
+    expect(flgBefore.every((v) => v & 0x20)).toBe(true);
+    const afterPlay = log.slice(beforePlay).map((w) => w[0]);
+    expect(afterPlay.indexOf(Reg.ESA)).toBeLessThan(afterPlay.indexOf(Reg.FLG));
+    expect(apu.dspRegisters.read(Reg.FLG)).toBe(0);
   });
 
   it('starts the song only on PLAY, with the starting writes of the reference', () => {

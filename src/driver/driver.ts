@@ -1,7 +1,7 @@
 import { Reg } from '../dsp/registers';
 import { assemble, type AssembleResult } from '../spc700/assembler';
 import { Command, PORT_INTERFACE_VERSION, READY } from './ports';
-import { ECHO_REGISTERS, INIT_TABLE } from './reference';
+import { ECHO_REGISTERS, FLG_PLAY, FLG_START, INIT_TABLE } from './reference';
 import { DRIVER_ADDRESS, HEADER, OPERATIONS, SONG_ADDRESS, SONG_FORMAT_VERSION } from './songData';
 
 /**
@@ -80,6 +80,8 @@ start:  MOV X, #$EF
         MOV effects, #$FF
         MOV CONTROL, #$00   ; timers off, boot ROM off
         CALL initDsp
+        MOV DSPADDR, #${hex(Reg.FLG)}
+        MOV DSPDATA, #${hex(FLG_START)}  ; echo writes off: ESA is not set yet
         MOV DSPADDR, #${hex(Reg.KOF)}
         MOV DSPDATA, #0
         ; Ready. Port 0 holds the game's last kick; the next exchange changes it.
@@ -236,6 +238,8 @@ play:   MOV A, playing
         MOV A, !SONG+${HEADER.esaPage}
         MOV DSPDATA, A
         CALL initDsp
+        MOV DSPADDR, #${hex(Reg.FLG)}
+        MOV DSPDATA, #${hex(FLG_PLAY)}
         CALL writeKof
         MOV X, #0
 @copy:  MOV A, !SONG+${HEADER.streams}+X
